@@ -15,6 +15,7 @@ import { Badge } from '@/components/ui/Badge'
 import { entityHref } from '@/components/search/EntityCard'
 import { documentTitle } from '@/components/documents/DocumentTable'
 import { docTypeLabel, sourceLabel, sourceTitle } from '@/components/documents/labels'
+import { UNVERIFIED_NOTE } from '@/components/documents/SourceLink'
 
 export const dynamic = 'force-dynamic'
 
@@ -91,7 +92,7 @@ export default async function DocumentPage({ params }: Props) {
             <div className="flex gap-2"><dt className="text-muted w-28 flex-shrink-0">Document date</dt><dd className="tabular">{doc.doc_date ? formatDate(doc.doc_date) : '—'}</dd></div>
             {doc.source_record_id && <div className="flex gap-2"><dt className="text-muted w-28 flex-shrink-0">Record id</dt><dd className="tabular break-all">{doc.source_record_id}</dd></div>}
             <div className="flex gap-2"><dt className="text-muted w-28 flex-shrink-0">Fetched</dt><dd className="tabular">{formatDate(doc.fetched_at)}</dd></div>
-            {doc.url && <div className="flex gap-2 sm:col-span-2"><dt className="text-muted w-28 flex-shrink-0">Original</dt><dd className="break-all"><a href={doc.url} target="_blank" rel="noopener noreferrer">{doc.url}</a></dd></div>}
+            <div className="flex gap-2 sm:col-span-2"><dt className="text-muted w-28 flex-shrink-0">Original</dt><dd className="break-all">{doc.url ? <a href={doc.url} target="_blank" rel="noopener noreferrer">{doc.url}</a> : UNVERIFIED_NOTE}</dd></div>
           </dl>
         </header>
 

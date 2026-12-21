@@ -208,7 +208,35 @@ export function locate(datasets: CscResource[], offset: number): { index: number
   return null
 }
 
-export const datasetUrl = (id: string) => `${CSC_BASE}/d/${id}`
+const NAME_FIELD: Record<CscKind, [field: string, display: string]> = {
+  contribution: ['contributor_name', 'Contributor Name'],
+  expenditure: ['vendor_name', 'Vendor Name'],
+  loan: ['lender_name', 'Lender Name'],
+}
+/** Every CSC dataset names its main amount column `amount`; the display name differs. */
+const AMOUNT_DISPLAY = ['Amount', 'Unpaid Expenditure Amount', 'Aquisition Amount', 'Loan Amount']
+/** Filing ids the Commission publishes on some datasets, plus the repayment amount that tells two entries on one id apart. */
+const EXTRA_FIELDS: Array<[field: string, display: string]> = [
+  ['loan_id', 'Loan ID'], ['unpaid_expenditure_id', 'Unpaid Expenditure ID'], ['durable_asset_id', 'Durable Asset ID'], ['repay_amount', 'Repay Amount'],
+]
+
+/**
+ * Public link to one record: a SODA filter on the fields that identify it, so a reader lands on that
+ * record and not on the whole dataset. Socrata row ids are not used because they change whenever the
+ * Commission republishes a dataset. Returns null when the row lacks the fields to single it out;
+ * a document without a url is shown as unverified (components/documents/SourceLink.tsx).
+ */
+export function recordUrl(datasetId: string, kind: CscKind, raw: Record<string, unknown>): string | null {
+  const text = (k: string) => { const v = raw[k]; return v == null || String(v) === '' ? null : String(v) }
+  const [nameField, nameDisplay] = NAME_FIELD[kind]
+  const reg = text('Reg No'), date = text('Date'), name = text(nameDisplay)
+  if (!reg || !date || !name) return null
+  const params: Array<[string, string]> = [['reg_no', reg], [nameField, name], ['date', date]]
+  const amount = AMOUNT_DISPLAY.map(text).find(v => v != null)
+  if (amount != null) params.push(['amount', amount])
+  for (const [field, display] of EXTRA_FIELDS) { const v = text(display); if (v != null) params.push([field, v]) }
+  return `${CSC_BASE}/resource/${datasetId}.json?${params.map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&')}`
+}
 
 /**
  * Write one parsed CSC record: document, then entities, then edges. Shared by the sweep above and the
@@ -220,7 +248,7 @@ export async function processCscRecord(db: Db, kind: CscKind, resourceId: string
       document: {
         source: SOURCE_KEY, source_record_id: `${resourceId ?? kind}:${parsed.recordId}`, doc_type: DOC_FOR[kind],
         title: `${parsed.fromName} → ${parsed.toName}`, doc_date: parsed.date, raw,
-        url: resourceId ? datasetUrl(resourceId) : null,
+        url: resourceId ? recordUrl(resourceId, kind, raw) : null,
       },
       edges: async ({ db: d, created }) => {
         const fromIsCandidate = kind !== 'contribution' && !parsed.fromIsOrg

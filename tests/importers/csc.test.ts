@@ -63,10 +63,25 @@ describe('csc Socrata route (hicscdata.hawaii.gov)', () => {
       expect(r.edges).toBe(2)
       const docs = await sdb.many<{ source_record_id: string; url: string }>(`select source_record_id, url from document where source = 'csc' order by 1`)
       expect(docs).toEqual([
-        { source_record_id: 'jexd-xbcg:row-aaaa~1111', url: 'https://hicscdata.hawaii.gov/d/jexd-xbcg' },
-        { source_record_id: 'jexd-xbcg:row-aaaa~2222', url: 'https://hicscdata.hawaii.gov/d/jexd-xbcg' },
+        { source_record_id: 'jexd-xbcg:row-aaaa~1111', url: csc.recordUrl('jexd-xbcg', 'contribution', rows[0]) },
+        { source_record_id: 'jexd-xbcg:row-aaaa~2222', url: csc.recordUrl('jexd-xbcg', 'contribution', rows[1]) },
       ])
     } finally { await sdb.end() }
+  })
+})
+
+describe('csc record links', () => {
+  it('filters the dataset to one record and encodes names', () => {
+    expect(csc.recordUrl('jexd-xbcg', 'contribution', { _id: 'x', 'Contributor Name': "O'Neil & Sons, Inc.", 'Reg No': 'CC1', Date: '2024-01-02T03:04:05.000', Amount: '50' }))
+      .toBe("https://hicscdata.hawaii.gov/resource/jexd-xbcg.json?reg_no=CC1&contributor_name=O'Neil%20%26%20Sons%2C%20Inc.&date=2024-01-02T03%3A04%3A05.000&amount=50")
+  })
+  it('adds the filing id and repayment amount where the dataset has them', () => {
+    const u = csc.recordUrl('yf4f-x3r4', 'loan', { 'Lender Name': 'USPS', 'Reg No': 'CC2', Date: '2016-05-23T19:55:56.000', 'Loan ID': '7616', 'Repay Amount': '196' })!
+    expect(u).toContain('loan_id=7616&repay_amount=196')
+    expect(u).not.toContain('&amount=')
+  })
+  it('returns null when the record cannot be singled out', () => {
+    expect(csc.recordUrl('jexd-xbcg', 'contribution', { 'Contributor Name': 'A', 'Reg No': 'CC1' })).toBeNull()
   })
 })
 

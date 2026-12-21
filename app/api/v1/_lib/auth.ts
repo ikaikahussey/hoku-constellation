@@ -46,7 +46,7 @@ export function edgeToApi(e: Record<string, unknown>) {
     from: { id: e.from_id, name: e.from_name ?? e.from_name_raw, kind: e.from_kind, slug: e.from_slug },
     to: { id: e.to_id, name: e.to_name ?? e.to_name_raw, kind: e.to_kind, slug: e.to_slug },
     match_status: e.match_status,
-    document: { id: e.document_id, source: e.doc_source, doc_type: e.doc_type, title: e.doc_title, url: e.doc_url, date: e.doc_date },
+    document: { id: e.document_id, source: e.doc_source, doc_type: e.doc_type, title: e.doc_title, url: e.doc_url, date: e.doc_date, verifiable: !!e.doc_url },
     attributes: e.attributes,
   }
 }

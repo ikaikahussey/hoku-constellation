@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import type { EdgeWithEnds } from '@/lib/db/queries/edges'
 import { otherEnd, isCurrent, typeLabel, dateRange } from './edges'
+import { SourceLink } from '@/components/documents/SourceLink'
 
 interface RelationshipListProps {
   edges: EdgeWithEnds[]
@@ -43,11 +44,7 @@ export function RelationshipList({ edges, entityId, emptyMessage = 'No connectio
                   <div className="text-right text-xs text-muted flex-shrink-0 tabular">
                     {range && <div>{range}</div>}
                     {!current && <div>former</div>}
-                    {edge.doc_url ? (
-                      <a href={edge.doc_url} target="_blank" rel="noopener noreferrer">{edge.doc_source.replace(/_/g, ' ')}</a>
-                    ) : (
-                      <div>{edge.doc_source.replace(/_/g, ' ')}</div>
-                    )}
+                    <div><SourceLink url={edge.doc_url} source={edge.doc_source} /></div>
                   </div>
                 </li>
               )
