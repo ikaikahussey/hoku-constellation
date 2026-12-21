@@ -16,6 +16,7 @@ import { getOrgProfile } from '@/lib/analytics/profiles/org-profile'
 import { generateCitedNarrative } from '@/lib/ai/claude'
 import { insertSummary } from '@/lib/db/queries/summaries'
 import { edgesToFacts, profileToFacts } from '@/lib/ai/profile-facts'
+import { toCitedBody } from '@/lib/ai/summary-format'
 import type { Db, EntityKind, EntityRow } from '@/lib/db/types'
 import type { NarrativeResult } from '@/lib/ai/claude'
 import type { Fact } from '@/lib/ai/citations'
@@ -120,8 +121,8 @@ async function generateForEntity(db: Db, entity: EntityRow, stats: Stats): Promi
     return
   }
 
-  const body = result.sentences.map(s => s.text).join(' ')
-  const cites = [...new Set(result.sentences.flatMap(s => s.documentIds))]
+  // Per-sentence markers ([1], [2]) into cites, so each sentence links to its sources.
+  const { body, cites } = toCitedBody(result.sentences)
 
   if (DRY) {
     console.log(`  ✓ ${label}: [DRY] ${result.source}, ${result.sentences.length} sentences, ${cites.length} cites, ${result.attempts} attempt(s)`)

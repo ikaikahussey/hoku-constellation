@@ -41,3 +41,22 @@ export async function insertSummary(db: Db, s: SummaryInsert): Promise<SummaryRo
     [s.entity_id ?? null, s.edge_id ?? null, s.document_id ?? null, s.body, s.cites ?? [], s.author, s.status ?? null, s.tier ?? null])
   return row!
 }
+
+export interface SummarySource {
+  id: string
+  title: string | null
+  url: string | null
+  source: string
+  doc_type: string
+  source_record_id: string | null
+  doc_date: string | null
+}
+
+/** Source documents for a summary's cites, in cite order (markers [1], [2] … index into this). */
+export async function getSummarySources(db: Db, cites: readonly string[]): Promise<SummarySource[]> {
+  if (!cites.length) return []
+  const rows = await db.many<SummarySource>(
+    `select id, title, url, source, doc_type, source_record_id, doc_date::text doc_date from document where id = any($1::uuid[])`, [cites])
+  const byId = new Map(rows.map(r => [r.id, r]))
+  return cites.map(id => byId.get(id)).filter((r): r is SummarySource => !!r)
+}

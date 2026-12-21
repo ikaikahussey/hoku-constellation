@@ -22,12 +22,12 @@ export interface NarrativeModel {
   generate(system: string, user: string): Promise<{ sentences: CitedSentence[]; insufficient?: boolean }>
 }
 
-const OutputSchema = z.object({
+export const OutputSchema = z.object({
   insufficient: z.boolean(),
   sentences: z.array(z.object({ text: z.string(), cites: z.array(z.string()) })),
 })
 
-const JSON_SCHEMA = {
+export const JSON_SCHEMA = {
   type: 'object',
   additionalProperties: false,
   required: ['insufficient', 'sentences'],

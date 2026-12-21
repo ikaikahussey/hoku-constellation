@@ -95,6 +95,8 @@ export async function factCheckSummary(
     entityName: string
   }
 ): Promise<FactCheckResult> {
+  // Cited bodies carry [1]-style source markers (lib/ai/summary-format.ts); check the prose alone.
+  opts = { ...opts, body: opts.body.replace(/\s*\[\d+\]/g, '') }
   const issues: FactCheckIssue[] = []
   const sentences = splitSentences(opts.body)
 
