@@ -3,7 +3,7 @@
  * Write cited profile summaries for every person and org through the Message Batches API.
  *
  *   DATABASE_URL=… ANTHROPIC_API_KEY=… npx tsx --tsconfig tsconfig.scripts.json scripts/db/batch-summaries.ts run \
- *     [--dir=.batch/summaries] [--kind=person|org] [--limit=N] [--model=claude-haiku-5-5] \
+ *     [--dir=.batch/summaries] [--kind=person|org] [--limit=N] [--sample] [--model=claude-haiku-5-5] \
  *     [--status=draft|published] [--tier=free|paid] [--concurrency=8] [--chunk=5000] [--poll=60]
  *
  * Commands (each is safe to re-run; progress lives in --dir):
@@ -13,6 +13,9 @@
  *            then to the facts-only fallback
  *   status   show progress
  *   run      prepare + submit + collect
+ *
+ * --sample picks entities at random among those with records. A state directory holds one run: give the
+ * full run its own --dir, or it resumes the sample.
  *
  * Every saved sentence carries markers ([1], [2]) into summary.cites, so profile pages can link
  * each sentence to its source document.
@@ -32,6 +35,7 @@ const runner = createRunner({
   model: MODEL,
   kind: value('kind'),
   limit: value('limit') ? Number(value('limit')) : null,
+  sample: argv.includes('--sample'),
   concurrency: Number(value('concurrency') ?? '8'),
   chunk: Number(value('chunk') ?? '5000'),
   pollSeconds: Number(value('poll') ?? '60'),

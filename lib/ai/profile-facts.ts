@@ -12,20 +12,35 @@ import { getOrgProfile } from '@/lib/analytics/profiles/org-profile'
 
 // ---------------------------------------------------------------- edge → fact
 
-function amount(edge: EdgeView): string {
-  if (edge.amount == null) return ''
-  const n = typeof edge.amount === 'string' ? Number(edge.amount) : edge.amount
-  if (isNaN(n)) return ''
-  return ` ($${n.toLocaleString('en-US')})`
+function amountOf(edge: EdgeView): number | null {
+  const n = edge.amount == null ? NaN : Number(edge.amount)
+  return Number.isFinite(n) ? n : null
 }
 
-function dateStr(edge: EdgeView): string | null {
-  return edge.start_date ?? edge.doc_date ?? null
+const usd = (n: number) => `$${n.toLocaleString('en-US', n % 1 ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : undefined)}`
+
+/** " $5,000", or nothing when the record has no amount. */
+function amount(edge: EdgeView): string {
+  const n = amountOf(edge)
+  return n == null ? '' : ` ${usd(n)}`
 }
+
+/** The amount after a noun it describes: " ($5,000)". */
+const paren = (edge: EdgeView) => amount(edge).replace(/^ (.+)$/, ' ($1)')
+
+/** YYYY-MM-DD. The `pg` driver returns date columns as Date objects at local midnight. */
+function dateStr(edge: EdgeView): string | null {
+  const d = (edge.start_date ?? edge.doc_date ?? null) as unknown
+  if (d == null) return null
+  if (d instanceof Date) return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  return String(d).slice(0, 10)
+}
+
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 
 function dateSuffix(edge: EdgeView): string {
-  const d = dateStr(edge)
-  return d ? ` (${d})` : ''
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr(edge) ?? '')
+  return m ? ` (${MONTHS[Number(m[2]) - 1]} ${Number(m[3])}, ${m[1]})` : ''
 }
 
 function from(edge: EdgeView): string {
@@ -77,19 +92,19 @@ export function edgeToFact(edge: EdgeView, entityId: string): Fact | null {
       text = `${from(edge)} voted on ${to(edge)}${edge.role ? ` (${edge.role})` : ''}${dateSuffix(edge)}.`
       break
     case 'owns':
-      text = `${from(edge)} owns ${to(edge)}${amount(edge)}${dateSuffix(edge)}.`
+      text = `${from(edge)} owns ${to(edge)}${paren(edge)}${dateSuffix(edge)}.`
       break
     case 'leases':
-      text = `${from(edge)} leases ${to(edge)}${amount(edge)}${dateSuffix(edge)}.`
+      text = `${from(edge)} leases ${to(edge)}${paren(edge)}${dateSuffix(edge)}.`
       break
     case 'disclosed_interest':
       text = `${from(edge)} disclosed a financial interest in ${to(edge)}${dateSuffix(edge)}.`
       break
     case 'awarded_contract':
-      text = `${from(edge)} awarded a contract${amount(edge)} to ${to(edge)}${dateSuffix(edge)}.`
+      text = `${from(edge)} awarded a${amount(edge)} contract to ${to(edge)}${dateSuffix(edge)}.`
       break
     case 'awarded_grant':
-      text = `${from(edge)} awarded a grant${amount(edge)} to ${to(edge)}${dateSuffix(edge)}.`
+      text = `${from(edge)} awarded a${amount(edge)} grant to ${to(edge)}${dateSuffix(edge)}.`
       break
     case 'spent_with':
       text = `${from(edge)} spent${amount(edge)} with ${to(edge)}${dateSuffix(edge)}.`
@@ -101,7 +116,7 @@ export function edgeToFact(edge: EdgeView, entityId: string): Fact | null {
       text = `${from(edge)} was mentioned in ${edge.doc_title ?? to(edge)}${dateSuffix(edge)}.`
       break
     default:
-      text = `${from(edge)} ${edge.type.replace(/_/g, ' ')} ${to(edge)}${amount(edge)}${dateSuffix(edge)}.`
+      text = `${from(edge)} ${edge.type.replace(/_/g, ' ')} ${to(edge)}${paren(edge)}${dateSuffix(edge)}.`
   }
 
   return {
@@ -109,17 +124,24 @@ export function edgeToFact(edge: EdgeView, entityId: string): Fact | null {
     text,
     date: dateStr(edge),
     kind: edge.type,
+    amount: amountOf(edge),
+    from: from(edge),
+    to: to(edge),
+    names: [edge.from_name, edge.from_name_raw, edge.to_name, edge.to_name_raw, edge.type === 'mentioned_in' ? edge.doc_title : null].filter((n): n is string => !!n),
   }
 }
 
-/** Convert a batch of edges to facts, deduplicating by document + text. */
+/**
+ * Convert a batch of edges to facts. Two facts with the same text and the same public link are one
+ * record imported twice; without a link the document id decides.
+ */
 export function edgesToFacts(edges: EdgeView[], entityId: string): Fact[] {
   const seen = new Set<string>()
   const facts: Fact[] = []
   for (const edge of edges) {
     const fact = edgeToFact(edge, entityId)
     if (!fact) continue
-    const key = `${fact.documentId}:${fact.text}`
+    const key = `${edge.doc_url ?? fact.documentId}:${fact.text}`
     if (seen.has(key)) continue
     seen.add(key)
     facts.push(fact)

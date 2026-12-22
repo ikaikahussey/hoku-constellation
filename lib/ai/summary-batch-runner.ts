@@ -24,6 +24,8 @@ export interface RunnerConfig {
   save: SaveOptions
   kind?: string
   limit?: number | null
+  /** Pick entities at random among those with records (for quality samples). */
+  sample?: boolean
   concurrency?: number
   chunk?: number
   pollSeconds?: number
@@ -79,7 +81,7 @@ async function loadOutcomes(): Promise<Map<string, OutcomeLine>> {
 // ---------------------------------------------------------------- prepare
 
 async function prepare(db: Db) {
-  if (fs.existsSync(F.preparedDone)) { log('prepare: already complete'); return }
+  if (fs.existsSync(F.preparedDone)) { log(`prepare: already complete in ${DIR}; use another --dir for a new run`); return }
   const seen = new Set<string>()
   for await (const p of readJsonl<PreparedSummary>(F.prepared)) seen.add(p.entityId)
   for await (const s of readJsonl<{ entityId: string }>(F.skipped)) seen.add(s.entityId)
@@ -88,7 +90,8 @@ async function prepare(db: Db) {
   const where = [`merged_into_id is null`, `not exists (select 1 from summary s where s.entity_id = entity.id)`]
   if (KIND) { params.push(KIND); where.push(`kind = $${params.length}`) } else where.push(`kind in ('person', 'org')`)
   const limit = LIMIT ? ` limit ${Math.max(1, Math.floor(LIMIT))}` : ''
-  const entities = (await db.many<EntityRow>(`select id, kind, name from entity where ${where.join(' and ')} order by kind, id${limit}`, params))
+  if (cfg.sample) where.push(`exists (select 1 from edge x where (x.from_id = entity.id or x.to_id = entity.id) and x.match_status = 'matched')`)
+  const entities = (await db.many<EntityRow>(`select id, kind, name from entity where ${where.join(' and ')} order by ${cfg.sample ? 'random()' : 'kind, id'}${limit}`, params))
     .filter(e => !seen.has(e.id))
   log(`prepare: ${entities.length} entities to assemble (${seen.size} already done)`)
 

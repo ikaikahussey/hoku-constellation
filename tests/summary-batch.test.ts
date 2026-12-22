@@ -60,7 +60,7 @@ describe('prepareSummary', () => {
     expect(prepared.entityId).toBe(S.person)
     expect(Object.values(prepared.handles).sort()).toEqual([S.doc1, S.doc2].sort())
     expect(prepared.user).toMatch(/D1/)
-    expect(prepared.user).toMatch(/Jane Doe contributed \(\$5,000\) to Acme Corp/)
+    expect(prepared.user).toMatch(/Jane Doe contributed \$5,000 to Acme Corp \(January 15, 2027\)/)
     expect(prepared.system).toMatch(/Use only the facts provided/)
   })
 
@@ -207,7 +207,7 @@ describe('runner end to end (fake Batches API)', () => {
               const retry = /previously|previous answer was rejected/.test(user)
               const name = /summary of (?:the organization )?(.+?)\. Cover/.exec(user)![1]
               const ok = name === 'Good Answer' || name === 'Target Org' || (name === 'Fixed On Retry' && retry)
-              const sentences = ok ? [{ text: `${name} made a contribution.`, cites: ['D1'] }] : [{ text: `${name} is notable.`, cites: [] }]
+              const sentences = ok ? [{ text: `${name} contributed $100 in January 2027.`, cites: ['D1'] }] : [{ text: `${name} is notable.`, cites: [] }]
               return { custom_id: r.custom_id, result: succeeded({ insufficient: false, sentences }) }
             })
             return (async function* () { yield* out })()

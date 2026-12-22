@@ -3,6 +3,7 @@ import type { SummarySource } from '@/lib/db/queries/summaries'
 import { parseCitedBody } from '@/lib/ai/summary-format'
 import { documentTitle } from '@/components/documents/DocumentTable'
 import { sourceLabel } from '@/components/documents/labels'
+import { UNVERIFIED_NOTE } from '@/components/documents/SourceLink'
 
 /** External source URL when the record has one; otherwise the document page on HOKU Insider. */
 export function sourceHref(s: Pick<SummarySource, 'id' | 'url'>): string {
@@ -49,6 +50,7 @@ export function CitedSummary({ body, cites, sources }: { body: string; cites: st
                   <>
                     <SourceLink s={s} className="text-link hover:underline">{documentTitle(s)}</SourceLink>
                     {' — '}{sourceLabel(s.source)}{s.doc_date ? `, ${s.doc_date}` : ''}
+                    {!s.url && <span title={UNVERIFIED_NOTE} className="font-bold"> (unverified)</span>}
                   </>
                 ) : 'Source record unavailable'}
               </li>
