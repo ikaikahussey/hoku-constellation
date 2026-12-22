@@ -21,6 +21,12 @@ export interface Fact {
   text: string
   date?: string | null
   kind?: string
+  amount?: number | null
+  /** Names a sentence may take from this fact: both parties, plus an article title. */
+  names?: string[]
+  /** Who acts and on whom, for checking direction. */
+  from?: string
+  to?: string
 }
 
 export interface ValidationResult {
@@ -45,11 +51,12 @@ export function assignHandles(facts: Fact[]): { facts: Array<Fact & { handle: st
   return { facts: out, byHandle }
 }
 
-const ABBREV = /\b(No|Nos|Rep|Reps|Sen|Gov|Lt|Gen|Atty|Hon|Capt|Sgt|Supt|Stand|Com|Conf|Inc|Co|Corp|Ltd|Dept|St|Mr|Ms|Mrs|Dr|U\.S|H\.B|S\.B|v|vs|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\./g
+const ABBREV = /\b(No|Nos|Rep|Reps|Sen|Gov|Lt|Gen|Atty|Hon|Capt|Sgt|Supt|Stand|Com|Conf|Inc|INC|Co|CO|Corp|CORP|Ltd|LTD|LLC|LLP|Assn|Assoc|Bros|Jr|JR|Sr|SR|Esq|Dept|St|Mt|Ft|Ave|Blvd|Hwy|Ste|Mr|Ms|Mrs|Dr|U\.S|H\.B|S\.B|v|vs|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec|[A-Z])\.(?!\s*\[)/g
 
 /**
  * Segment prose into sentences, keeping any [D1]-style markers that follow a sentence attached to it.
- * Abbreviations (Stand. Com. Rep. No.) and decimals do not end a sentence.
+ * Abbreviations (Stand. Com. Rep. No., INC.), initials (Gordon M. Arakaki) and decimals do not end a
+ * sentence, unless a citation marker follows directly.
  */
 function segment(text: string): string[] {
   const p = text.replace(ABBREV, '$1\u0000').replace(/(\d)\.(\d)/g, '$1\u0000$2')

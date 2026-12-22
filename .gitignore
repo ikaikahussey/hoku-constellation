@@ -55,3 +55,6 @@ workers/dist/
 # playwright
 /test-results/
 /playwright-report/
+
+# batch job state (prompts, batch ids, outcomes)
+/.batch/
