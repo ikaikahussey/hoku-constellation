@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { createTestDb, type TestDb } from './helpers/pglite'
-import { repairAwardRecipients, repairLegacyLobbyistDates } from '@/lib/ops/match-repair'
+import { parseCscRecord } from '@/lib/import/sources/csc'
+import { repairAwardRecipients, repairInKindFlags, repairLegacyLobbyistDates } from '@/lib/ops/match-repair'
 
 let db: TestDb
 const id: Record<string, string> = {}
@@ -70,5 +71,19 @@ describe('repairLegacyLobbyistDates', () => {
     expect(await db.one(`select e.start_date::text s, e.end_date::text t, d.doc_date::text dd from edge e join document d on d.id = e.document_id where e.type = 'lobbied_for'`))
       .toEqual({ s: '2015-01-26', t: '2015-06-08', dd: '2015-01-26' })
     expect(await db.transaction(tx => repairLegacyLobbyistDates(tx))).toBe(0)
+  })
+})
+
+describe('repairInKindFlags', () => {
+  it('marks gifts of goods or services, and new imports read the flag', async () => {
+    const raw = (v: string) => ({ _id: v, 'Contributor Name': 'Farm LLC', 'Candidate Name': 'Alpha, Pat', Amount: '750', 'Non-Monetary (Yes or No)': v })
+    for (const v of ['Y', 'N']) {
+      const d = await db.one<{ id: string }>(`insert into document(source, doc_type, raw, checksum) values ('csc','contribution',$1,$2) returning id`, [JSON.stringify(raw(v)), `ik${v}`])
+      await db.query(`insert into edge(type, from_name_raw, amount, attributes, document_id, match_status) values ('contributed_to',$1,750,'{"non_monetary":false,"office":"Mayor"}',$2,'review')`, [v, d!.id])
+      expect(parseCscRecord('contribution', raw(v))!.attributes.non_monetary).toBe(v === 'Y')
+    }
+    expect(await db.transaction(tx => repairInKindFlags(tx))).toBe(1)
+    expect((await db.one<{ attributes: unknown }>(`select attributes from edge where from_name_raw = 'Y'`))!.attributes).toEqual({ non_monetary: true, office: 'Mayor' })
+    expect(await db.transaction(tx => repairInKindFlags(tx))).toBe(0)
   })
 })

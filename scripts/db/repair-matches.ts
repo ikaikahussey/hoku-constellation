@@ -1,14 +1,14 @@
 #!/usr/bin/env -S npx tsx --tsconfig tsconfig.scripts.json
 /**
- * Reattach federal awards to the recipients their records name, and date legacy lobbyist registrations
- * from their records (lib/ops/match-repair.ts). Deletes nothing.
+ * Reattach federal awards to the recipients their records name, date legacy lobbyist registrations and
+ * mark in-kind contributions, all from the source records (lib/ops/match-repair.ts). Deletes nothing.
  *
  *   npx tsx --tsconfig tsconfig.scripts.json scripts/db/repair-matches.ts [--apply]
  *
  * Without --apply everything runs in a transaction that is rolled back. Safe to re-run. Env: DATABASE_URL.
  */
 import { getServiceDb, closeServiceDb } from '@/lib/db/service'
-import { repairAwardRecipients, repairLegacyLobbyistDates } from '@/lib/ops/match-repair'
+import { repairAwardRecipients, repairInKindFlags, repairLegacyLobbyistDates } from '@/lib/ops/match-repair'
 
 const apply = process.argv.includes('--apply')
 class Rollback extends Error {}
@@ -20,6 +20,7 @@ class Rollback extends Error {}
       await tx.query('set local statement_timeout = 0')
       console.log('awards:', JSON.stringify(await repairAwardRecipients(tx), null, 2))
       console.log('lobbyist registrations dated:', await repairLegacyLobbyistDates(tx))
+      console.log('contributions marked in-kind:', await repairInKindFlags(tx))
       if (!apply) throw new Rollback()
     })
     console.log('applied')

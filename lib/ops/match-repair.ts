@@ -8,6 +8,8 @@
  *                                the recipient's name, or to a new profile when there is none.
  *   repairLegacyLobbyistDates    Legacy lobbyist rows were dated January 1 to December 31 of the registration
  *                                period. They get the registration and termination dates in the source record.
+ *   repairInKindFlags            The importer misspelled the "Non-Monetary (Yes or No)" column, so gifts of
+ *                                goods and services were stored as money.
  */
 import type { Db } from '@/lib/db/types'
 import { normalize } from '@/lib/entity-match'
@@ -104,6 +106,15 @@ export async function repairAwardRecipients(tx: Db): Promise<AwardRepairReport> 
     profilesCreated: created,
     ueisCorrected: before.filter(b => targetOf.get(b.uei) !== b.id).length,
   }
+}
+
+/** Run inside a transaction. Returns the number of contributions now marked as in-kind. */
+export async function repairInKindFlags(tx: Db): Promise<number> {
+  const r = await tx.query(
+    `update edge set attributes = edge.attributes || '{"non_monetary": true}'::jsonb from document d
+      where d.id = edge.document_id and d.source = 'csc' and edge.type = 'contributed_to'
+        and d.raw ->> 'Non-Monetary (Yes or No)' ilike 'y%' and edge.attributes ->> 'non_monetary' is distinct from 'true'`)
+  return r.rowCount
 }
 
 /** Run inside a transaction. Returns the number of registrations whose dates changed. */
