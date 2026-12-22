@@ -82,6 +82,19 @@ describe('database-backed resolution', () => {
     expect(await followMerge(db, hecoOld)).toBe(heco)
   })
 
+  it('does not confuse identifiers that share digits but differ in letters', async () => {
+    const add = async (name: string, ids: string, kind = 'org') => (await db.one<{ id: string }>(`insert into entity(kind,name,identifiers) values ($1,$2,$3) returning id`, [kind, name, ids]))!.id
+    await add('Sample Movers', '{"uei":"CFS5ABGBKNA7","dcca":"100024 C5"}')
+    await add('SB12 (2026)', '{"measure":"2026:SB12"}', 'bill')
+    expect(await matchByIdentifier(db, 'uei', 'XQ5WABCDENA7')).toBeNull()
+    expect(await matchByIdentifier(db, 'dcca', '100024 D5')).toBeNull()
+    expect(await matchByIdentifier(db, 'measure', '2026:HB12', 'bill')).toBeNull()
+    expect(await matchByIdentifier(db, 'uei', 'CFS5ABGBKNA7')).not.toBeNull()
+    // A second UEI joins the same company only under the identical full name.
+    expect(await resolveEntity(db, { kind: 'org', rawName: 'SAMPLE MOVERS', identifiers: { uei: 'NEW1' } })).toMatchObject({ status: 'matched' })
+    expect((await resolveEntity(db, { kind: 'org', rawName: 'Sample Movers Inc', identifiers: { uei: 'NEW2' } })).entityId).toBeNull()
+  })
+
   it('fuzzy matches within kind and respects Hawaiian orthography', async () => {
     const r = await fuzzyMatch(db, 'County of Kauai', { kind: 'org' })
     expect(r[0]).toMatchObject({ id: kauai, confidence: 1 })

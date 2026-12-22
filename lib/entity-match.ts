@@ -151,14 +151,20 @@ export interface IdentifierMatch {
 }
 
 /**
+ * Schemes whose values are digits with optional punctuation. Only these may be compared by digits alone:
+ * in a UEI, LEI, DCCA number or bill number the letters are part of the identity ("HB12" is not "SB12").
+ */
+const NUMERIC_SCHEMES = new Set(['ein', 'sec_cik', 'tmk'])
+
+/**
  * Exact match on a structured identifier stored in entity.identifiers, e.g. ('ein','99-0123456').
- * Values are compared after trimming; EINs and CIKs are also compared digits-only.
+ * Values are compared after trimming; purely numeric schemes are also compared digits-only.
  */
 export async function matchByIdentifier(db: Db, scheme: string, value: string | null | undefined, kind?: string): Promise<IdentifierMatch | null> {
   if (!value) return null
   const v = String(value).trim()
   if (!v) return null
-  const digits = v.replace(/\D/g, '')
+  const digits = NUMERIC_SCHEMES.has(scheme) ? v.replace(/\D/g, '') : ''
   const rows = await db.many<{ id: string }>(
     `select id from entity
       where (identifiers ->> $1 = $2 or ($3 <> '' and regexp_replace(identifiers ->> $1, '\\D', '', 'g') = $3))
@@ -251,7 +257,9 @@ export async function resolveEntity(db: Db, input: ResolveInput): Promise<Resolu
     // A candidate carrying a *different* value for a supplied identifier scheme is a different entity.
     if (Object.keys(ids).length) {
       const row = await db.one<{ identifiers: Record<string, string> }>(`select identifiers from entity where id = $1`, [best.id])
-      const conflict = Object.entries(ids).some(([k, v]) => row?.identifiers?.[k] != null && row.identifiers[k] !== v)
+      // A company can hold several UEIs, one per registration, so the identical full name settles that one.
+      const sameName = normalize(input.rawName) === normalize(best.name)
+      const conflict = Object.entries(ids).some(([k, v]) => row?.identifiers?.[k] != null && row.identifiers[k] !== v && !(k === 'uei' && sameName))
       if (conflict) continue
     }
     let status = autoMatchThreshold(best.confidence)
