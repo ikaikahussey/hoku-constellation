@@ -13,6 +13,7 @@ import { TrackEntityView } from '@/components/profile/TrackEntityView'
 import { Badge } from '@/components/ui/Badge'
 import { attr, otherEnd } from '@/components/profile/edges'
 import { formatShortDate } from '@/lib/format'
+import { SourceLink } from '@/components/documents/SourceLink'
 
 export const dynamic = 'force-dynamic'
 
@@ -52,7 +53,7 @@ function PartyList({ edges, billId, showDate = false, emptyMessage }: { edges: E
             </div>
             <div className="text-xs text-muted text-right flex-shrink-0 tabular">
               {showDate && edge.start_date && <div>{formatShortDate(edge.start_date)}</div>}
-              {edge.doc_url ? <a href={edge.doc_url} target="_blank" rel="noopener noreferrer">{edge.doc_source.replace(/_/g, ' ')}</a> : <div>{edge.doc_source.replace(/_/g, ' ')}</div>}
+              <div><SourceLink url={edge.doc_url} source={edge.doc_source} /></div>
             </div>
           </li>
         )

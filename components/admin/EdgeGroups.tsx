@@ -2,6 +2,7 @@ import Link from 'next/link'
 import type { EdgeWithEnds } from '@/lib/db/queries'
 import { formatAmount, formatDate, humanize } from './format'
 import { adminEntityHref } from './links'
+import { SourceLink } from '@/components/documents/SourceLink'
 
 interface Props {
   entityId: string
@@ -71,7 +72,7 @@ export function EdgeGroups({ entityId, edges }: Props) {
                       {hasAmount && <td className="py-2 pr-3 text-right font-bold">{formatAmount(e.amount)}</td>}
                       <td className="py-2 pr-3 text-xs">{e.match_status}{e.match_confidence !== null ? ` (${Math.round(e.match_confidence * 100)}%)` : ''}</td>
                       <td className="py-2 text-xs text-muted">
-                        {e.doc_url ? <a href={e.doc_url} target="_blank" rel="noopener noreferrer">{e.doc_source}</a> : e.doc_source}
+                        <SourceLink url={e.doc_url} source={e.doc_source} />
                         {' · '}{humanize(e.doc_type)}
                       </td>
                     </tr>
