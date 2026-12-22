@@ -90,6 +90,9 @@ describe('database-backed resolution', () => {
     expect(await matchByIdentifier(db, 'dcca', '100024 D5')).toBeNull()
     expect(await matchByIdentifier(db, 'measure', '2026:HB12', 'bill')).toBeNull()
     expect(await matchByIdentifier(db, 'uei', 'CFS5ABGBKNA7')).not.toBeNull()
+    // A second UEI joins the same company only under the identical full name.
+    expect(await resolveEntity(db, { kind: 'org', rawName: 'SAMPLE MOVERS', identifiers: { uei: 'NEW1' } })).toMatchObject({ status: 'matched' })
+    expect((await resolveEntity(db, { kind: 'org', rawName: 'Sample Movers Inc', identifiers: { uei: 'NEW2' } })).entityId).toBeNull()
   })
 
   it('fuzzy matches within kind and respects Hawaiian orthography', async () => {

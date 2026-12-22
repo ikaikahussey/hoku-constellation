@@ -49,49 +49,56 @@ export async function repairAwardRecipients(tx: Db): Promise<AwardRepairReport> 
     byName.set(k, [...(byName.get(k) ?? []), o])
   }
 
-  const recipients = new Map<string, { names: Map<string, number>; current: Map<string | null, number> }>()
+  // One recipient per company: a company may hold several UEIs under one name, or have changed its name under one UEI.
+  const parent = new Map<string, string>()
+  const root = (k: string): string => { const p = parent.get(k) ?? k; return p === k ? k : root(p) }
+  for (const a of awards) parent.set(root(`uei:${a.uei}`), root(`name:${normalize(a.name)}`))
+  interface Recipient { key: string; names: Map<string, number>; ueis: Map<string, number>; current: Set<string | null> }
+  const recipients = new Map<string, Recipient>()
+  const known = new Set<string>()
   for (const a of awards) {
-    const r = recipients.get(a.uei) ?? { names: new Map(), current: new Map() }
+    known.add(a.uei)
+    const key = root(`uei:${a.uei}`)
+    const r = recipients.get(key) ?? { key, names: new Map(), ueis: new Map(), current: new Set() }
     r.names.set(a.name, (r.names.get(a.name) ?? 0) + a.n)
-    r.current.set(a.to_id, (r.current.get(a.to_id) ?? 0) + a.n)
-    recipients.set(a.uei, r)
+    r.ueis.set(a.uei, (r.ueis.get(a.uei) ?? 0) + a.n)
+    r.current.add(a.to_id)
+    recipients.set(key, r)
   }
+  const mostUsed = (m: Map<string, number>) => [...m].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0][0]
 
-  // A profile stands for one UEI. Recipients already on the profile that bears their name choose first.
-  const candidates = (uei: string) => {
-    const r = recipients.get(uei)!
-    const found = [...r.names].sort((a, b) => b[1] - a[1]).flatMap(([name]) => byName.get(normalize(name)) ?? [])
-    const score = (o: OrgRow) => (o.uei === uei ? 2 : 0) + (r.current.has(o.target) ? 1 : 0)
-    return found
+  // Several profiles can bear the recipient's name: prefer one with its UEI, then one that already holds its awards.
+  const choose = (r: Recipient): string | null => {
+    const score = (o: OrgRow) => (o.uei && r.ueis.has(o.uei) ? 2 : 0) + (r.current.has(o.target) ? 1 : 0)
+    const options = [...r.names].sort((a, b) => b[1] - a[1]).flatMap(([name]) => byName.get(normalize(name)) ?? [])
       // An id that no award carries came from another source and is left alone.
-      .filter(o => !o.uei || o.uei === uei || recipients.has(o.uei))
+      .filter(o => !o.uei || known.has(o.uei))
       .map(o => ({ target: o.target, score: score(o) })).sort((a, b) => b.score - a.score)
-  }
-  const taken = new Set<string>()
-  const targetOf = new Map<string, string>()
-  const order = [...recipients.keys()].map(uei => ({ uei, options: candidates(uei) }))
-    .sort((a, b) => (b.options[0]?.score ?? -1) - (a.options[0]?.score ?? -1) || a.uei.localeCompare(b.uei))
-  for (const { uei, options } of order) {
-    const pick = options.find(o => !taken.has(o.target))
-    if (pick) { taken.add(pick.target); targetOf.set(uei, pick.target) }
+    return options[0]?.target ?? null
   }
 
-  const known = [...recipients.keys()]
-  const before = await tx.many<{ id: string; uei: string }>(`select id, identifiers ->> 'uei' as uei from entity where identifiers ->> 'uei' = any($1::text[])`, [known])
-  await tx.query(`update entity set identifiers = identifiers - 'uei' where identifiers ->> 'uei' = any($1::text[])`, [known])
+  const before = await tx.many<{ id: string; uei: string }>(`select id, identifiers ->> 'uei' as uei from entity where identifiers ->> 'uei' = any($1::text[])`, [[...known]])
+  const chosen = new Map([...recipients.values()].map(r => [r.key, choose(r)]))
+  await tx.query(`update entity set identifiers = identifiers - 'uei' where identifiers ->> 'uei' = any($1::text[])`, [[...known]])
 
   let created = 0
-  for (const uei of known) {
-    if (targetOf.has(uei)) continue
-    const [name] = [...recipients.get(uei)!.names].sort((a, b) => b[1] - a[1])[0]
-    targetOf.set(uei, await createEntity(tx, { kind: 'org', rawName: cleanName(name) ?? name }, { uei }))
-    created++
+  const targetOf = new Map<string, string>()
+  const profileUei = new Map<string, string>()
+  for (const r of recipients.values()) {
+    // The UEI on the profile stays if it is one of the company's own.
+    const target = chosen.get(r.key) ?? null
+    const uei = before.find(b => b.id === target && r.ueis.has(b.uei))?.uei ?? mostUsed(r.ueis)
+    const name = mostUsed(r.names)
+    const id = target ?? await createEntity(tx, { kind: 'org', rawName: cleanName(name) ?? name }, { uei })
+    if (!target) created++
+    if (!profileUei.has(id)) profileUei.set(id, uei)
+    for (const u of r.ueis.keys()) targetOf.set(u, id)
   }
 
   const ueis = [...targetOf.keys()], targets = [...targetOf.values()]
   await tx.query(
     `update entity set identifiers = identifiers || jsonb_build_object('uei', m.uei)
-       from unnest($1::text[], $2::uuid[]) as m(uei, target) where entity.id = m.target`, [ueis, targets])
+       from unnest($1::uuid[], $2::text[]) as m(target, uei) where entity.id = m.target`, [[...profileUei.keys()], [...profileUei.values()]])
   const moved = await tx.many<{ old: string | null }>(
     `with m as (select * from unnest($1::text[], $2::uuid[]) as m(uei, target)),
           a as (select e.id, e.to_id as old, m.target, e.from_id from ${AWARDS.replace(' where ', " join m on m.uei = d.raw ->> 'Recipient UEI' where ")})
@@ -104,7 +111,7 @@ export async function repairAwardRecipients(tx: Db): Promise<AwardRepairReport> 
     awardsMoved: moved.length,
     profilesCorrected: new Set(moved.map(m => m.old).filter(Boolean)).size,
     profilesCreated: created,
-    ueisCorrected: before.filter(b => targetOf.get(b.uei) !== b.id).length,
+    ueisCorrected: before.filter(b => profileUei.get(b.id) !== b.uei).length,
   }
 }
 

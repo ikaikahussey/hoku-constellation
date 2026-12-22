@@ -37,6 +37,8 @@ beforeAll(async () => {
   await award('DELTA CORP', 'DD1', id.delta)
   await award('EPSILON OLD NAME', 'EE1', id.alpha)
   await award('ZETA', 'ZZ9', id.alpha)
+  // One company, five UEIs, no profile yet: more than the slugs createEntity can try.
+  for (const u of ['U1', 'U2', 'U2', 'U3', 'U4', 'U5']) await award('Sample University', u, id.alpha)
   await award('No Id Vendor', null, id.alpha)
   const l = await db.one<{ id: string }>(`insert into document(source, doc_type, doc_date, raw, checksum) values ('hawaii_ethics','filing','2015-01-01',$1,'lob') returning id`,
     [JSON.stringify({ 'Registration Date': '1/26/2015', 'Termination Date': '6/8/2015' })])
@@ -47,12 +49,13 @@ afterAll(async () => { await db.end() })
 describe('repairAwardRecipients', () => {
   it('attaches every award to the company its record names', async () => {
     const r = await db.transaction(tx => repairAwardRecipients(tx))
-    expect(r).toEqual({ awards: 7, recipients: 6, awardsMoved: 5, profilesCorrected: 1, profilesCreated: 2, ueisCorrected: 1 })
+    expect(r).toEqual({ awards: 13, recipients: 7, awardsMoved: 11, profilesCorrected: 1, profilesCreated: 3, ueisCorrected: 1 })
     expect(await recipientOf('ALPHA ASSOCIATES, INC.')).toEqual([{ name: 'ALPHA ASSOCIATES, INC.', uei: 'AA5AAAAAAAA7' }])
     expect(await recipientOf('BETA MOVERS, INC')).toEqual([{ name: 'BETA MOVERS, INC', uei: 'BB5BBBBBBBB7' }])
     expect(await recipientOf('GAMMA SUPPLY, LLC')).toEqual([{ name: 'Gamma Supply LLC', uei: 'GG5GGGGGGGG7' }])
     expect(await recipientOf('DELTA CORP')).toEqual([{ name: 'Delta Corp', uei: 'DD1' }])
     expect(await recipientOf('EPSILON OLD NAME')).toEqual([{ name: 'Epsilon', uei: 'EE1' }])
+    expect(await recipientOf('Sample University')).toEqual([{ name: 'Sample University', uei: 'U2' }])
     expect(await recipientOf('ZETA')).toEqual([{ name: 'ZETA', uei: 'ZZ9' }])
   })
   it('keeps other identifiers and leaves awards without a UEI alone', async () => {

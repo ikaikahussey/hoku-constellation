@@ -257,7 +257,9 @@ export async function resolveEntity(db: Db, input: ResolveInput): Promise<Resolu
     // A candidate carrying a *different* value for a supplied identifier scheme is a different entity.
     if (Object.keys(ids).length) {
       const row = await db.one<{ identifiers: Record<string, string> }>(`select identifiers from entity where id = $1`, [best.id])
-      const conflict = Object.entries(ids).some(([k, v]) => row?.identifiers?.[k] != null && row.identifiers[k] !== v)
+      // A company can hold several UEIs, one per registration, so the identical full name settles that one.
+      const sameName = normalize(input.rawName) === normalize(best.name)
+      const conflict = Object.entries(ids).some(([k, v]) => row?.identifiers?.[k] != null && row.identifiers[k] !== v && !(k === 'uei' && sameName))
       if (conflict) continue
     }
     let status = autoMatchThreshold(best.confidence)
