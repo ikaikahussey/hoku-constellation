@@ -59,7 +59,7 @@ describe('edgeToFact', () => {
         where e.type = 'contributed_to' and e.from_id = $1`, [S.person])
 
     expect(edges).toHaveLength(1)
-    const fact = edgeToFact(edges[0], S.person)
+    const fact = edgeToFact(edges[0])
     expect(fact).not.toBeNull()
     expect(fact!.text).toContain('Jane')
     expect(fact!.text).toContain('$5,000')
@@ -79,7 +79,7 @@ describe('edgeToFact', () => {
          join document d on d.id = e.document_id
         where e.type = 'officer_of' and e.from_id = $1`, [S.person])
 
-    const fact = edgeToFact(edges[0], S.person)
+    const fact = edgeToFact(edges[0])
     expect(fact!.text).toContain('officer')
     expect(fact!.text).toContain('President')
     expect(fact!.text).toContain('Acme Corp')
@@ -87,7 +87,7 @@ describe('edgeToFact', () => {
 
   it('returns null when no document_id', () => {
     const fake = { type: 'contributed_to', document_id: '', from_name: 'A', to_name: 'B' } as EdgeView
-    expect(edgeToFact(fake, 'x')).toBeNull()
+    expect(edgeToFact(fake)).toBeNull()
   })
 })
 
@@ -104,7 +104,7 @@ describe('edgesToFacts', () => {
         where e.from_id = $1 or e.to_id = $1`, [S.person])
 
     // Pass the same edges twice — dedup should keep count stable
-    const facts = edgesToFacts([...edges, ...edges], S.person)
+    const facts = edgesToFacts([...edges, ...edges])
     expect(facts.length).toBe(edges.length)
     for (const f of facts) {
       expect(f.documentId).toBeTruthy()

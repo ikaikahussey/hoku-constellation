@@ -86,12 +86,16 @@ export function checkClaims(sentences: Array<{ text: string; documentIds: string
     }
 
     const counted = /\b(\d{1,3}|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s+(?:[\w-]+\s+){0,2}?(contributions?|donations?|contracts?|grants?|loans?|payments?|expenditures?|donors?|contributors?|recipients?|candidates?|committees?|clients?|organizations?|entities|businesses|companies|articles?)\b/gi
-    for (const m of rest.matchAll(counted)) {
+    for (const m of rest.replace(/\$\s?[\d,]+(?:\.\d+)?/g, '$').matchAll(counted)) {
       const w = COUNT_WORDS.indexOf(m[1].toLowerCase())
       const value = w >= 0 ? w : Number(m[1])
       const sides = [new Set(cited.map(f => f.from)).size, new Set(cited.map(f => f.to)).size]
       if (value !== cited.length && !sides.includes(value)) errors.push(`${n} counts "${m[0]}" but cites ${cited.length} fact(s)`)
     }
+
+    // Wording that changes who acted or what the record is.
+    if (cited.length && cited.every(f => /'s campaign\b/.test(f.text)) && !/\bcampaigns?\b/i.test(rest)) errors.push(`${n} must name the campaign as the party, as its cited facts do`)
+    if (cited.some(f => f.kind === 'lobbied_for') && !/\bregist/i.test(rest)) errors.push(`${n} must say "registered as a lobbyist for"; the record is a registration`)
 
     // One fact, active voice: the actor must come before the party acted on.
     const [f] = cited

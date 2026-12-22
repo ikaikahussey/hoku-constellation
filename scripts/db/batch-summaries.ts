@@ -3,7 +3,7 @@
  * Write cited profile summaries for every person and org through the Message Batches API.
  *
  *   DATABASE_URL=… ANTHROPIC_API_KEY=… npx tsx --tsconfig tsconfig.scripts.json scripts/db/batch-summaries.ts run \
- *     [--dir=.batch/summaries] [--kind=person|org] [--limit=N] [--sample] [--model=claude-haiku-5-5] \
+ *     [--dir=.batch/summaries] [--kind=person|org] [--limit=N] [--sample] [--ids=uuid,uuid] [--model=claude-haiku-5-5] \
  *     [--status=draft|published] [--tier=free|paid] [--concurrency=8] [--chunk=5000] [--poll=60]
  *
  * Commands (each is safe to re-run; progress lives in --dir):
@@ -36,6 +36,7 @@ const runner = createRunner({
   kind: value('kind'),
   limit: value('limit') ? Number(value('limit')) : null,
   sample: argv.includes('--sample'),
+  ids: value('ids')?.split(',').filter(Boolean) ?? null,
   concurrency: Number(value('concurrency') ?? '8'),
   chunk: Number(value('chunk') ?? '5000'),
   pollSeconds: Number(value('poll') ?? '60'),

@@ -26,6 +26,8 @@ export interface RunnerConfig {
   limit?: number | null
   /** Pick entities at random among those with records (for quality samples). */
   sample?: boolean
+  /** Only these entities. */
+  ids?: string[] | null
   concurrency?: number
   chunk?: number
   pollSeconds?: number
@@ -90,6 +92,7 @@ async function prepare(db: Db) {
   const where = [`merged_into_id is null`, `not exists (select 1 from summary s where s.entity_id = entity.id)`]
   if (KIND) { params.push(KIND); where.push(`kind = $${params.length}`) } else where.push(`kind in ('person', 'org')`)
   const limit = LIMIT ? ` limit ${Math.max(1, Math.floor(LIMIT))}` : ''
+  if (cfg.ids?.length) { params.push(cfg.ids); where.push(`id = any($${params.length}::uuid[])`) }
   if (cfg.sample) where.push(`exists (select 1 from edge x where (x.from_id = entity.id or x.to_id = entity.id) and x.match_status = 'matched')`)
   const entities = (await db.many<EntityRow>(`select id, kind, name from entity where ${where.join(' and ')} order by ${cfg.sample ? 'random()' : 'kind, id'}${limit}`, params))
     .filter(e => !seen.has(e.id))

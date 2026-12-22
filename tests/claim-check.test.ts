@@ -35,9 +35,22 @@ describe('checkClaims', () => {
     expect(check('Example Coalition contributed $500 to Robin Gamma.', ['b']).join()).toMatch(/Robin Gamma/)
     expect(check('Example Coalition made five contributions, including $500 to Lee Beta.', ['b']).join()).toMatch(/counts/)
   })
+  it('does not read a dollar amount as a count', () => {
+    expect(check('Example Coalition made a $2,000 contribution to Pat Alpha.', ['a'])).toEqual([])
+    const contract = { ...f('k', 'Dept', 'Acme', 1086606.74, '2017-01-26', 'awarded_contract') }
+    expect(checkClaims([{ text: 'Dept awarded a $1,086,606.74 contract to Acme on January 26, 2017.', documentIds: ['k'] }], [contract], 'Acme')).toEqual([])
+  })
   it('requires amounts for transactions and the highest transaction in the summary', () => {
     expect(check('Example Coalition contributed to Lee Beta.', ['b']).join()).toMatch(/no dollar amount/)
     expect(check('Example Coalition contributed $500 to Lee Beta.', ['b'], false).join()).toMatch(/leaves out.*Pat Alpha/)
+  })
+  it('keeps the campaign and the registration as the records have them', () => {
+    const one = (text: string, fact: string, kind: string) => checkClaims([{ text, documentIds: ['x'] }],
+      [{ documentId: 'x', text: fact, kind, names: ['Ann Example', 'Pat Alpha'], from: 'Ann Example', to: 'Pat Alpha', amount: kind === 'contributed_to' ? 100 : null }], 'Ann Example')
+    const gift = "Ann Example contributed $100 to Pat Alpha's campaign."
+    expect(one('Ann Example contributed $100 to Pat Alpha.', gift, 'contributed_to').join()).toMatch(/campaign/)
+    expect(one(gift, gift, 'contributed_to')).toEqual([])
+    expect(one('Ann Example lobbied for Pat Alpha.', 'Ann Example registered as a lobbyist for Pat Alpha.', 'lobbied_for').join()).toMatch(/registration/)
   })
   it('rejects a reversed relationship', () => {
     expect(check('Lee Beta contributed $500 to Example Coalition.', ['b']).join()).toMatch(/reverses who acted/)
@@ -56,12 +69,24 @@ describe('facts', () => {
   const edge = (o: Partial<EdgeView>) => ({ id: 'e', type: 'awarded_contract', document_id: 'd1', from_id: 'x', to_id: 'y', from_name: 'Dept', to_name: 'Acme', amount: '2382472.83', start_date: '2015-06-11', ...o }) as unknown as EdgeView
   it('writes amounts and dates in plain form, also when the driver returns a Date', () => {
     const text = 'Dept awarded a $2,382,472.83 contract to Acme (June 11, 2015).'
-    expect(edgeToFact(edge({}), 'y')).toMatchObject({ text, date: '2015-06-11', amount: 2382472.83 })
-    expect(edgeToFact(edge({ start_date: new Date(2015, 5, 11) as unknown as string }), 'y')).toMatchObject({ text, date: '2015-06-11' })
+    expect(edgeToFact(edge({}))).toMatchObject({ text, date: '2015-06-11', amount: 2382472.83 })
+    expect(edgeToFact(edge({ start_date: new Date(2015, 5, 11) as unknown as string }))).toMatchObject({ text, date: '2015-06-11' })
   })
   it('counts one public record imported twice as one fact', () => {
-    expect(edgesToFacts([edge({ doc_url: 'https://x.test/1' }), edge({ document_id: 'd2', doc_url: 'https://x.test/1' })], 'y')).toHaveLength(1)
-    expect(edgesToFacts([edge({ doc_url: null }), edge({ document_id: 'd2', doc_url: null })], 'y')).toHaveLength(2)
+    expect(edgesToFacts([edge({ doc_url: 'https://x.test/1' }), edge({ document_id: 'd2', doc_url: 'https://x.test/1' })])).toHaveLength(1)
+    expect(edgesToFacts([edge({ doc_url: null }), edge({ document_id: 'd2', doc_url: null })])).toHaveLength(2)
+  })
+  it('keeps the dated copy of a lobbyist registration and never uses the legacy January 1 date', () => {
+    const reg = { type: 'lobbied_for' as const, from_name: 'Pat Alpha', amount: null, doc_url: 'https://x.test/reg.pdf' }
+    const legacy = edge({ ...reg, start_date: '2015-01-01', doc_source: 'hawaii_ethics' })
+    const dated = edge({ ...reg, document_id: 'd2', start_date: '2015-01-26', doc_source: 'ethics_lobbyists' })
+    expect(edgesToFacts([legacy, dated]).map(x => x.text)).toEqual(['Pat Alpha registered as a lobbyist for Acme (January 26, 2015).'])
+    expect(edgesToFacts([legacy])[0]).toMatchObject({ text: 'Pat Alpha registered as a lobbyist for Acme.', date: null })
+  })
+  it('names the campaign as the party to campaign money and leaves out refunds', () => {
+    const c = { doc_source: 'csc', from_name: 'Ann Example', from_name_raw: 'Example, Ann', from_kind: 'person', to_name: 'Pat Alpha', to_name_raw: 'Alpha, Pat', to_kind: 'person', start_date: '2024-01-02' } as Partial<EdgeView>
+    expect(edgeToFact(edge({ ...c, type: 'contributed_to', amount: 100 }))!.text).toBe("Ann Example contributed $100 to Pat Alpha's campaign (January 2, 2024).")
+    expect(edgeToFact(edge({ ...c, type: 'contributed_to', amount: -100 }))).toBeNull()
   })
   it('puts the highest amounts first and keeps room for facts without money', () => {
     const money = Array.from({ length: 80 }, (_, i) => ({ documentId: `m${i}`, text: '', kind: 'contributed_to', amount: i }))
