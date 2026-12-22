@@ -34,6 +34,9 @@ beforeAll(async () => {
   await doc('off2', 'csc', 'jexd-xbcg:row-2', row('row-2', 'Smith, Jo', '2013-01-01T00:00:01.000', '10'), other)
   // Record 3: two copies, nothing official.
   for (const n of [1, 2]) await doc(`old3-${n}`, 'hawaii_csc', `contribution:3${n}`, row(3, 'Gone, Al', '2014-01-01T00:00:00', 25), donor)
+  // Record 4: the official row was matched to a similarly named company; the legacy match is right.
+  await doc('old4', 'hawaii_csc', 'contribution:4', row(4, 'Willow Plaza LLC', '2015-01-01T00:00:00', 5), donor)
+  await doc('off4', 'csc', 'jexd-xbcg:row-4', row('row-4', 'Willow Plaza LLC', '2015-01-01T00:00:00.000', '5'), other)
   await db.query(`insert into summary(entity_id, body, cites, author, status, tier) values ($1, 'A [1] B [2]', $2::uuid[], 't', 'draft', 'paid')`, [donor, [ids['old1-2'], ids.off2]])
   report = await db.transaction(tx => mergeLegacyContributions(tx))
 })
@@ -41,11 +44,12 @@ afterAll(async () => { await db.end() })
 
 describe('mergeLegacyContributions', () => {
   it('reports what it did', () => {
-    expect(report).toEqual({ legacyDocuments: 6, legacyRecords: 3, paired: 2, keptUnverified: 1, donorsMovedToOfficial: 1, recipientsMovedToOfficial: 0, documentsRemoved: 5 })
+    expect(report).toEqual({ legacyDocuments: 7, legacyRecords: 4, paired: 3, keptUnverified: 1, donorsMovedToOfficial: 1, donorsCorrected: 1, recipientsMovedToOfficial: 0, documentsRemoved: 6 })
   })
   it('leaves one edge per contribution and keeps the donor on the official record', async () => {
     const e = await db.many<{ document_id: string; from_id: string; match_status: string }>(`select document_id, from_id, match_status from edge order by start_date nulls last, amount desc`)
-    expect(e).toHaveLength(3)
+    expect(e).toHaveLength(4)
+    expect(e.find(x => x.document_id === ids.off4)).toMatchObject({ from_id: donor })
     expect(e.find(x => x.document_id === ids.off1)).toMatchObject({ from_id: donor, match_status: 'matched' })
     expect(e.find(x => x.document_id === ids.off2)).toMatchObject({ from_id: other })
   })
@@ -66,7 +70,7 @@ describe('refreshRecordUrls', () => {
   it('links records found in the live data and clears the rest', async () => {
     const good = recordUrl('jexd-xbcg', 'contribution', row('row-1', 'Lord, Lee', '2012-08-11T10:17:40.000', '60.38'))!
     const r = await refreshRecordUrls(db, new Map([['jexd-xbcg', new Set([good])]]), 1)
-    expect(r).toEqual({ checked: 2, changed: 2, linked: 1, unverified: { 'jexd-xbcg': 1 } })
+    expect(r).toEqual({ checked: 3, changed: 3, linked: 1, unverified: { 'jexd-xbcg': 2 } })
     expect(await db.one(`select url from document where id = $1`, [ids.off1])).toEqual({ url: good })
     expect(await db.one(`select url from document where id = $1`, [ids.off2])).toEqual({ url: null })
   })

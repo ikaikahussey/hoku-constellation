@@ -21,9 +21,16 @@ export interface MergeReport {
   paired: number
   keptUnverified: number
   donorsMovedToOfficial: number
+  donorsCorrected: number
   recipientsMovedToOfficial: number
   documentsRemoved: number
 }
+
+/**
+ * Donors, as filed, whose official record was matched to a different company with a similar name
+ * (Waikoloa Plaza LLC, Fresh Island Holdings Inc.). The legacy copy has the profile that carries the filed name.
+ */
+export const PREFER_LEGACY_DONOR = ['Willow Plaza LLC', 'Fresh Island Fish Inc.']
 
 /** Run inside a transaction. */
 export async function mergeLegacyContributions(tx: Db): Promise<MergeReport> {
@@ -58,6 +65,14 @@ export async function mergeLegacyContributions(tx: Db): Promise<MergeReport> {
      where e.document_id = p.official and e.type = 'contributed_to' and e.${side}_id is null and l.${side}_id is not null`)
   const recipients = await fill('to')
   const donors = await fill('from')
+  const corrected = await tx.query(`
+    update edge e set from_id = l.from_id, match_confidence = l.match_confidence, match_status = l.match_status
+      from (select distinct on (lower(btrim(x.from_name_raw))) lower(btrim(x.from_name_raw)) as filed, x.from_id, x.match_confidence, x.match_status
+              from rep_rec r join edge x on x.document_id = r.keep
+             where x.type = 'contributed_to' and x.match_status = 'matched' and lower(btrim(x.from_name_raw)) = any($1::text[])
+             order by lower(btrim(x.from_name_raw)), x.id) l
+     where e.type = 'contributed_to' and lower(btrim(e.from_name_raw)) = l.filed and e.from_id is distinct from l.from_id
+       and exists (select 1 from document d where d.id = e.document_id and d.source = 'csc')`, [PREFER_LEGACY_DONOR.map(n => n.toLowerCase())])
 
   // Citations keep their positions: summary bodies refer to them by number.
   await tx.query(`update summary s set cites = (select array_agg(coalesce(m.target, c.id) order by c.n) from unnest(s.cites) with ordinality c(id, n) left join rep_map m on m.doc = c.id)
@@ -75,7 +90,7 @@ export async function mergeLegacyContributions(tx: Db): Promise<MergeReport> {
   const c = await tx.one<Record<string, string>>(`select (select count(*) from rep_old) docs, (select count(*) from rep_rec) recs, (select count(*) from rep_pair) paired`)
   return {
     legacyDocuments: Number(c!.docs), legacyRecords: Number(c!.recs), paired: Number(c!.paired), keptUnverified: Number(c!.recs) - Number(c!.paired),
-    donorsMovedToOfficial: donors.rowCount, recipientsMovedToOfficial: recipients.rowCount, documentsRemoved: removed.rowCount,
+    donorsMovedToOfficial: donors.rowCount, donorsCorrected: corrected.rowCount, recipientsMovedToOfficial: recipients.rowCount, documentsRemoved: removed.rowCount,
   }
 }
 
