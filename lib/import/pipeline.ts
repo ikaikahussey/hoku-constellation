@@ -131,8 +131,9 @@ export async function resolveRef(db: Db, ref: EntityRef): Promise<ResolvedRef> {
   return { entityId: null, status: res.status === 'review' ? 'review' : 'unmatched', confidence: res.confidence, created: false, rawName }
 }
 
+/** Adds identifiers the entity lacks. A value already on record is never replaced. */
 async function mergeIdentifiers(db: Db, entityId: string, ids: Record<string, string>) {
-  await db.query(`update entity set identifiers = identifiers || $2::jsonb where id = $1 and not (identifiers @> $2::jsonb)`, [entityId, JSON.stringify(ids)])
+  await db.query(`update entity set identifiers = $2::jsonb || identifiers where id = $1 and not (identifiers ?& array(select jsonb_object_keys($2::jsonb)))`, [entityId, JSON.stringify(ids)])
 }
 
 export async function createEntity(db: Db, ref: EntityRef, ids: Record<string, string>): Promise<string> {

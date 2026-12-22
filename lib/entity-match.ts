@@ -151,14 +151,20 @@ export interface IdentifierMatch {
 }
 
 /**
+ * Schemes whose values are digits with optional punctuation. Only these may be compared by digits alone:
+ * in a UEI, LEI, DCCA number or bill number the letters are part of the identity ("HB12" is not "SB12").
+ */
+const NUMERIC_SCHEMES = new Set(['ein', 'sec_cik', 'tmk'])
+
+/**
  * Exact match on a structured identifier stored in entity.identifiers, e.g. ('ein','99-0123456').
- * Values are compared after trimming; EINs and CIKs are also compared digits-only.
+ * Values are compared after trimming; purely numeric schemes are also compared digits-only.
  */
 export async function matchByIdentifier(db: Db, scheme: string, value: string | null | undefined, kind?: string): Promise<IdentifierMatch | null> {
   if (!value) return null
   const v = String(value).trim()
   if (!v) return null
-  const digits = v.replace(/\D/g, '')
+  const digits = NUMERIC_SCHEMES.has(scheme) ? v.replace(/\D/g, '') : ''
   const rows = await db.many<{ id: string }>(
     `select id from entity
       where (identifiers ->> $1 = $2 or ($3 <> '' and regexp_replace(identifiers ->> $1, '\\D', '', 'g') = $3))
