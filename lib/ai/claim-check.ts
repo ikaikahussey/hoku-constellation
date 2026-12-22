@@ -97,6 +97,8 @@ export function checkClaims(sentences: Array<{ text: string; documentIds: string
     if (cited.length && cited.every(f => /'s campaign\b/.test(f.text)) && !/\bcampaigns?\b/i.test(rest)) errors.push(`${n} must name the campaign as the party, as its cited facts do`)
     if (cited.some(f => f.kind === 'lobbied_for') && !/\bregist/i.test(rest)) errors.push(`${n} must say "registered as a lobbyist for"; the record is a registration`)
 
+    if (cited.some(f => /\bgoods or services\b/.test(f.text)) && !/\b(goods|services|in-kind|non-?monetary)\b/i.test(rest)) errors.push(`${n} must say the contribution was goods or services, not money`)
+
     // One fact, active voice: the actor must come before the party acted on.
     const [f] = cited
     if (cited.length === 1 && f.from && f.to && key(f.from) !== key(f.to) && ['contributed_to', 'spent_with', 'loaned_to', 'lobbied_for', 'awarded_contract', 'awarded_grant'].includes(f.kind ?? '')

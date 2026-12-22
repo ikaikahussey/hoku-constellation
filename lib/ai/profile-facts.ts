@@ -74,6 +74,10 @@ const campaign = (edge: EdgeView, kind: string | null | undefined, raw: string |
 const toCampaign = (edge: EdgeView) => `${to(edge)}${campaign(edge, edge.to_kind, edge.to_name_raw)}`
 const fromCampaign = (edge: EdgeView) => `${from(edge)}${campaign(edge, edge.from_kind, edge.from_name_raw)}`
 
+/** A gift of goods or services. Only such records carry a category; older imports left the flag itself unset. */
+const isInKind = (edge: EdgeView) => edge.type === 'contributed_to' &&
+  (edge.attributes?.non_monetary === true || !!edge.attributes?.non_monetary_category)
+
 const TRANSACTIONS = new Set<string>(['contributed_to', 'spent_with', 'loaned_to', 'awarded_contract', 'awarded_grant'])
 
 /** Convert a single edge into a readable fact sentence. */
@@ -86,7 +90,9 @@ export function edgeToFact(edge: EdgeView): Fact | null {
 
   switch (edge.type) {
     case 'contributed_to':
-      text = `${from(edge)} contributed${amount(edge)} to ${toCampaign(edge)}${dateSuffix(edge)}.`
+      text = isInKind(edge)
+        ? `${from(edge)} gave ${toCampaign(edge)} goods or services${amount(edge) && ` valued at${amount(edge)}`}${dateSuffix(edge)}.`
+        : `${from(edge)} contributed${amount(edge)} to ${toCampaign(edge)}${dateSuffix(edge)}.`
       break
     case 'lobbied_for':
       text = `${from(edge)} registered as a lobbyist for ${to(edge)}${dateSuffix(edge)}.`
@@ -167,12 +173,16 @@ export function edgesToFacts(edges: EdgeView[]): Fact[] {
   const facts: Fact[] = []
   // The dated copy of a lobbyist registration goes first, so the undated legacy copy is the one dropped.
   const ordered = [...edges].sort((a, b) => Number(a.doc_source === 'hawaii_ethics') - Number(b.doc_source === 'hawaii_ethics'))
+  // Committees also report each in-kind gift as an expenditure of the same amount to the donor. No money was spent.
+  const key = (a: string | null, b: string | null, e: EdgeView) => `${a}:${b}:${amountOf(e)}:${dateStr(e)}`
+  const gifts = new Set(edges.filter(isInKind).map(e => key(e.to_id, e.from_id, e)))
   for (const edge of ordered) {
+    if (edge.type === 'spent_with' && gifts.has(key(edge.from_id, edge.to_id, edge))) continue
     const fact = edgeToFact(edge)
     if (!fact) continue
-    const key = `${edge.doc_url ?? fact.documentId}:${edge.type === 'lobbied_for' ? `${edge.from_id}:${edge.to_id}` : fact.text}`
-    if (seen.has(key)) continue
-    seen.add(key)
+    const id = `${edge.doc_url ?? fact.documentId}:${edge.type === 'lobbied_for' ? `${edge.from_id}:${edge.to_id}` : fact.text}`
+    if (seen.has(id)) continue
+    seen.add(id)
     facts.push(fact)
   }
   return facts

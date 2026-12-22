@@ -88,6 +88,14 @@ describe('facts', () => {
     expect(edgeToFact(edge({ ...c, type: 'contributed_to', amount: 100 }))!.text).toBe("Ann Example contributed $100 to Pat Alpha's campaign (January 2, 2024).")
     expect(edgeToFact(edge({ ...c, type: 'contributed_to', amount: -100 }))).toBeNull()
   })
+  it('reports an in-kind gift once, as goods or services', () => {
+    const gift = edge({ type: 'contributed_to', from_name: 'Farm', to_name: 'Pat Alpha', amount: 750, start_date: '2018-10-21', attributes: { non_monetary_category: 'Food & Beverages' } })
+    const mirror = edge({ type: 'spent_with', document_id: 'd2', from_id: 'y', to_id: 'x', from_name: 'Pat Alpha', to_name: 'Farm', amount: 750, start_date: '2018-10-21' })
+    const purchase = edge({ ...mirror, document_id: 'd3', amount: 20 })
+    const out = edgesToFacts([gift, mirror, purchase])
+    expect(out.map(x => x.text)).toEqual(['Farm gave Pat Alpha goods or services valued at $750 (October 21, 2018).', 'Pat Alpha spent $20 with Farm (October 21, 2018).'])
+    expect(checkClaims([{ text: 'Farm contributed $750 to Pat Alpha on October 21, 2018.', documentIds: ['d1'] }], out, 'Farm').join()).toMatch(/goods or services/)
+  })
   it('puts the highest amounts first and keeps room for facts without money', () => {
     const money = Array.from({ length: 80 }, (_, i) => ({ documentId: `m${i}`, text: '', kind: 'contributed_to', amount: i }))
     const roles = Array.from({ length: 40 }, (_, i) => ({ documentId: `r${i}`, text: '', kind: 'officer_of', amount: null }))
