@@ -2,6 +2,7 @@ import Link from 'next/link'
 import type { EdgeWithEnds } from '@/lib/db/queries/edges'
 import { formatShortDate, formatCurrencyDetailed } from '@/lib/format'
 import { otherEnd } from '@/components/profile/edges'
+import { SourceLink } from '@/components/documents/SourceLink'
 
 interface ContributionTableProps {
   /** `contributed_to` edges touching `entityId`. */
@@ -71,9 +72,7 @@ export function ContributionTable({ edges, entityId, direction, placeholder = fa
                       {edge.amount != null ? formatCurrencyDetailed(Number(edge.amount)) : '—'}
                     </td>
                     <td className="py-2 pl-3 text-muted">
-                      {edge.doc_url ? (
-                        <a href={edge.doc_url} target="_blank" rel="noopener noreferrer">{edge.doc_source.replace(/_/g, ' ')}</a>
-                      ) : edge.doc_source.replace(/_/g, ' ')}
+                      <SourceLink url={edge.doc_url} source={edge.doc_source} />
                     </td>
                   </tr>
                 )
