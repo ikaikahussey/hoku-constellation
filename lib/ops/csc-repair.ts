@@ -30,7 +30,7 @@ export interface MergeReport {
  * Donors, as filed, whose official record was matched to a different company with a similar name
  * (Waikoloa Plaza LLC, Fresh Island Holdings Inc.). The legacy copy has the profile that carries the filed name.
  */
-export const PREFER_LEGACY_DONOR = ['Willow Plaza LLC', 'Fresh Island Fish Inc.']
+export const PREFER_LEGACY_DONOR = ['Willow Plaza LLC', 'WILLOW PLAZA', 'Fresh Island Fish Inc.']
 
 /** Run inside a transaction. */
 export async function mergeLegacyContributions(tx: Db): Promise<MergeReport> {
