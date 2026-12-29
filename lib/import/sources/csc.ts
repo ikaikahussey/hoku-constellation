@@ -76,7 +76,7 @@ export function parseCscRecord(kind: CscKind, r: Record<string, unknown>): CscPa
       kind, fromName: donor, toName: recipient, fromIsOrg: type ? !/^(individual|candidate|immediate family)/i.test(type) : looksLikeOrg(donor), toIsOrg: !candidate,
       amount: toAmount(r['Amount'] ?? r['amount']), date: toIsoDate(r['Date'] ?? r['date'] ?? r['Receipt Date']), role: type,
       regNo, recordId: id,
-      attributes: { ...base, contribution_type: type, non_monetary: /^y/i.test(str(r, 'Non-Monetary (Yes Or No)') ?? 'n'), non_monetary_category: str(r, 'Non-Monetary Category'),
+      attributes: { ...base, contribution_type: type, non_monetary: /^y/i.test(str(r, 'Non-Monetary (Yes or No)', 'Non-Monetary (Yes Or No)') ?? 'n'), non_monetary_category: str(r, 'Non-Monetary Category'),
         employer: str(r, 'Employer'), occupation: str(r, 'Occupation'), contributor_city: str(r, 'City'), contributor_state: str(r, 'State'), aggregate: toAmount(r['Aggregate']) },
     }
   }
