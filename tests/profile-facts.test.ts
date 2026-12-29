@@ -6,6 +6,7 @@ import { createTestDb, type TestDb } from './helpers/pglite'
 import { edgeToFact, edgesToFacts, profileToFacts } from '@/lib/ai/profile-facts'
 import { factCheckSummary, type FactCheckResult } from '@/lib/ai/fact-check'
 import type { EdgeView } from '@/lib/analytics/types'
+import type { EntityRow } from '@/lib/db/types'
 
 let db: TestDb
 const S: Record<string, string> = {}
@@ -117,8 +118,8 @@ describe('edgesToFacts', () => {
 
 describe('profileToFacts', () => {
   it('assembles facts for a person entity', async () => {
-    const entity = await db.one<{ id: string; kind: 'person'; name: string }>(`select * from entity where id = $1`, [S.person])
-    const facts = await profileToFacts(db, entity! as any)
+    const entity = await db.one<EntityRow>(`select * from entity where id = $1`, [S.person])
+    const facts = await profileToFacts(db, entity!)
     expect(facts.length).toBeGreaterThanOrEqual(4)
     const types = new Set(facts.map(f => f.kind))
     expect(types.has('contributed_to')).toBe(true)
@@ -128,7 +129,7 @@ describe('profileToFacts', () => {
   })
 
   it('returns empty for bill entities', async () => {
-    const entity = await db.one<any>(`select * from entity where id = $1`, [S.bill])
+    const entity = await db.one<EntityRow>(`select * from entity where id = $1`, [S.bill])
     const facts = await profileToFacts(db, entity!)
     expect(facts).toHaveLength(0)
   })

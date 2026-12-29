@@ -1,6 +1,6 @@
 /**
  * Resumable driver for batch profile summaries (see lib/ai/summary-batch.ts). State lives in `dir`:
- * prepared.jsonl (prompts), skipped.jsonl (no facts), batches.json, outcomes.jsonl.
+ * prepared.jsonl (prompts), skipped.jsonl (no facts or too few records), batches.json, outcomes.jsonl.
  */
 import fs from 'node:fs'
 import path from 'node:path'
@@ -28,6 +28,8 @@ export interface RunnerConfig {
   sample?: boolean
   /** Only these entities. */
   ids?: string[] | null
+  /** Profiles with fewer distinct source records show the records without a written summary. Default 3. */
+  minRecords?: number
   concurrency?: number
   chunk?: number
   pollSeconds?: number
@@ -40,6 +42,7 @@ const MODEL = cfg.model
 const SAVE = cfg.save
 const KIND = cfg.kind
 const LIMIT = cfg.limit ?? null
+const MIN_RECORDS = cfg.minRecords ?? 3
 const CONCURRENCY = cfg.concurrency ?? 8
 const CHUNK = cfg.chunk ?? 5000
 const POLL_S = cfg.pollSeconds ?? 60
@@ -103,17 +106,19 @@ async function prepare(db: Db) {
   const worker = async () => {
     for (let e = queue.shift(); e; e = queue.shift()) {
       try {
-        const p = prepareSummary(e, await profileToFacts(db, e as EntityRow))
-        if (p) { append(F.prepared, p); kept++ } else append(F.skipped, { entityId: e.id, reason: 'no facts' })
+        const facts = await profileToFacts(db, e as EntityRow)
+        const records = new Set(facts.map(f => f.documentId)).size
+        const p = records >= MIN_RECORDS ? prepareSummary(e, facts) : null
+        if (p) { append(F.prepared, p); kept++ } else append(F.skipped, { entityId: e.id, reason: records ? 'too few records' : 'no facts' })
       } catch (err) {
         log(`  ✗ ${e.name} (${e.id}): ${(err as Error).message}`)
       }
-      if (++done % 500 === 0) log(`  ${done}/${entities.length} assembled, ${kept} with facts`)
+      if (++done % 500 === 0) log(`  ${done}/${entities.length} assembled, ${kept} with enough records`)
     }
   }
   await Promise.all(Array.from({ length: Math.min(CONCURRENCY, queue.length || 1) }, worker))
   fs.writeFileSync(F.preparedDone, new Date().toISOString())
-  log(`prepare: ${kept} prompts written, ${done - kept} without facts`)
+  log(`prepare: ${kept} prompts written, ${done - kept} skipped`)
 }
 
 // ---------------------------------------------------------------- submit
@@ -208,7 +213,7 @@ async function status(): Promise<StatusReport> {
   const skipped = fs.existsSync(F.skipped) ? fs.readFileSync(F.skipped, 'utf8').split('\n').filter(Boolean).length : 0
   const counts: Record<string, number> = {}
   for (const o of (await loadOutcomes()).values()) counts[o.result] = (counts[o.result] ?? 0) + 1
-  return { dir: DIR, prepared: prepared.size, preparedComplete: fs.existsSync(F.preparedDone), noFacts: skipped, batches: loadBatches(), outcomes: counts }
+  return { dir: DIR, prepared: prepared.size, preparedComplete: fs.existsSync(F.preparedDone), skipped, batches: loadBatches(), outcomes: counts }
 }
 
 return { prepare, submit, collect, status }
@@ -218,7 +223,7 @@ export interface StatusReport {
   dir: string
   prepared: number
   preparedComplete: boolean
-  noFacts: number
+  skipped: number
   batches: Array<{ id: string; round: 1 | 2; count: number; collected: boolean }>
   outcomes: Record<string, number>
 }

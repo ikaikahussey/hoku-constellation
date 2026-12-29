@@ -215,7 +215,7 @@ describe('runner end to end (fake Batches API)', () => {
         } },
       }
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-'))
-      const runner = createRunner({ dir, model: 'claude-haiku-5-5', save: { model: 'claude-haiku-5-5', status: 'draft', tier: 'paid' }, pollSeconds: 0, log: () => {} })
+      const runner = createRunner({ dir, model: 'claude-haiku-5-5', save: { model: 'claude-haiku-5-5', status: 'draft', tier: 'paid' }, minRecords: 1, pollSeconds: 0, log: () => {} })
       await runner.prepare(t)
       await runner.submit(client as never)
       await runner.collect(t, client as never)
@@ -224,7 +224,7 @@ describe('runner end to end (fake Batches API)', () => {
       await runner.collect(t, client as never)
 
       const st = await runner.status()
-      expect(st.noFacts).toBe(1)
+      expect(st.skipped).toBe(1)
       expect(submitted).toHaveLength(2)
       expect(submitted[1].reqs.map(r => r.custom_id).sort()).toEqual([fixed, broken].sort())
       expect(st.outcomes).toEqual({ saved: 3, fallback: 1 })
@@ -234,6 +234,37 @@ describe('runner end to end (fake Batches API)', () => {
       expect(rows.find(r => r.entity_id === broken)!.author).toBe('facts_only')
       expect(rows.find(r => r.entity_id === fixed)!.author).toBe('model:claude-haiku-5-5')
       for (const r of rows) { expect(hasCitationMarkers(r.body)).toBe(true); expect(r.cites.length).toBeGreaterThan(0) }
+    } finally { await t.end() }
+  })
+})
+
+describe('minimum number of records', () => {
+  it('prepares a profile with three source records and skips one with two', async () => {
+    const fs = await import('node:fs')
+    const os = await import('node:os')
+    const path = await import('node:path')
+    const { createRunner } = await import('@/lib/ai/summary-batch-runner')
+    const t = await createTestDb()
+    try {
+      const e = async (kind: string, name: string) => (await t.one<{ id: string }>(`insert into entity(kind, name, identifiers, attributes) values ($1,$2,'{}','{}') returning id`, [kind, name]))!.id
+      const org = await e('org', 'Target Org')
+      const add = async (person: string, count: number) => {
+        for (let i = 0; i < count; i++) {
+          const doc = (await t.one<{ id: string }>(`insert into document(source, doc_type, title, url, doc_date, raw, checksum) values ('csc','filing','x','https://example.gov/x','2027-01-15','{}',$1) returning id`, [`mr${n++}`.padEnd(64, '0')]))!.id
+          await t.query(`insert into edge(type, from_id, to_id, document_id, amount, start_date, attributes, match_status, from_name_raw, to_name_raw)
+            values ('contributed_to',$1,$2,$3,$4,'2027-01-15','{}'::jsonb,'matched','x','y')`, [person, org, doc, 100 + i])
+        }
+      }
+      const two = await e('person', 'Two Records')
+      const three = await e('person', 'Three Records')
+      await add(two, 2)
+      await add(three, 3)
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-min-'))
+      const runner = createRunner({ dir, model: 'm', save: { model: 'm', status: 'draft', tier: 'paid' }, kind: 'person', log: () => {} })
+      await runner.prepare(t)
+      const ids = (f: string) => fs.readFileSync(path.join(dir, f), 'utf8').trim().split('\n').map(l => JSON.parse(l))
+      expect(ids('prepared.jsonl').map(p => p.entityId)).toEqual([three])
+      expect(ids('skipped.jsonl')).toEqual([{ entityId: two, reason: 'too few records' }])
     } finally { await t.end() }
   })
 })
