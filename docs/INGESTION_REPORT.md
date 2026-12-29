@@ -72,9 +72,11 @@ Record the three summaries per source in the table below, then `workers/install.
 
 ## Known parser assumptions to confirm on first live run
 
-- `capitol_measures`: the `data.capitol.hawaii.gov/sessions/session<YYYY>/bills/` listing and the
-  `<MEASURE>_.HTM` page ids (`ctl00_ContentPlaceHolderCol1_*`) — the parser also falls back to
-  label-adjacent text, so a markup change degrades to fewer fields rather than zero records.
+- `capitol_measures`: **confirmed on live pages 2026-12-29.** Reads the status page
+  `data.capitol.hawaii.gov/session/measure_indiv.aspx` for each measure in the session's `bills/` listing.
+  `<MEASURE>_.HTM` is bill text and has no status; `www.capitol.hawaii.gov` refuses automated requests.
+  Introducer surnames resolve through `lib/import/sources/capitol-roster.ts`; update it after elections and appointments.
+  2027 pages could not be checked because no 2027 bills were filed yet.
 - `capitol_testimony`: packet file naming `<MEASURE>_TESTIMONY_<COMMITTEE>_<MM-DD-YY>_.PDF`; testifier
   splitting is heuristic and every edge keeps an excerpt in `attributes.excerpt` for review.
 - `boards`: index path `/boards/` and roster tables with a Name column; list-style rosters handled.

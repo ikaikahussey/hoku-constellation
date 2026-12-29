@@ -74,10 +74,10 @@ export const SOURCE_REGISTRY: SourceDefinition[] = [
   },
   {
     key: 'capitol_measures', name: 'Legislature — measures, introducers, status', agency: 'Hawaiʻi State Legislature',
-    jurisdiction: 'state', accessMethod: 'api', baseUrl: 'https://data.capitol.hawaii.gov', urls: ['https://www.capitol.hawaii.gov'],
+    jurisdiction: 'state', accessMethod: 'api', baseUrl: 'https://data.capitol.hawaii.gov',
     docTypes: ['measure'], edgeTypes: ['sponsored'], entityKinds: ['bill', 'person'],
-    cadence: 'daily', tier: 1, status: 'live', paused: true,
-    notes: 'Paused by the owner (Oct 2026) while measure-page fetches fail in production.',
+    cadence: 'daily', tier: 1, status: 'live', restartOnComplete: true,
+    notes: 'Status pages on data.capitol.hawaii.gov; www.capitol.hawaii.gov refuses automated requests.',
   },
   {
     key: 'capitol_votes', name: 'Legislature — committee and floor votes', agency: 'Hawaiʻi State Legislature',
