@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { getServiceDb } from '@/lib/db/service'
-import { getEntityBySlug, getEdges, getEdgeTotals, getArticlesForEntity, getEventsForEntity, getSummary } from '@/lib/db/queries'
+import { getEntityBySlug, getEdges, getEdgeTotals, getArticlesForEntity, getEventsForEntity, getSummary, getSummarySources } from '@/lib/db/queries'
 import type { EdgeTotals, EdgeWithEnds } from '@/lib/db/queries/edges'
 import { getCurrentUser } from '@/lib/auth'
 import { Header } from '@/components/layout/Header'
@@ -9,6 +9,8 @@ import { Footer } from '@/components/layout/Footer'
 import { EntityTools } from '@/components/workspace/EntityTools'
 import { OrgHeader } from '@/components/profile/OrgHeader'
 import { BioSection } from '@/components/profile/BioSection'
+import { CitedSummary } from '@/components/profile/CitedSummary'
+import { hasCitationMarkers } from '@/lib/ai/summary-format'
 import { RelationshipList } from '@/components/profile/RelationshipList'
 import { ArticleList } from '@/components/profile/ArticleList'
 import { TimelineView } from '@/components/profile/TimelineView'
@@ -58,6 +60,8 @@ export default async function OrgProfilePage({ params }: Props) {
   const current = positions.filter(isCurrent)
   const dockets = positions.filter(e => e.type === 'party_to')
   const description = attr(org, 'description') ?? summary?.body ?? null
+  const cited = summary && summary.cites?.length && hasCitationMarkers(summary.body) ? summary : null
+  const sources = cited ? await getSummarySources(db, cited.cites) : []
   const graphEdges = positions.map(e => ({
     id: e.id, type: e.type, from_id: e.from_id, to_id: e.to_id, from_name: e.from_name, to_name: e.to_name,
     from_kind: e.from_kind, to_kind: e.to_kind, from_slug: e.from_slug, to_slug: e.to_slug, end_date: e.end_date, is_current: isCurrent(e),
@@ -73,7 +77,7 @@ export default async function OrgProfilePage({ params }: Props) {
         <ProfileTabs
           overviewContent={
             <div className="space-y-10">
-              <BioSection content={description} emptyMessage="No description available yet." />
+              {cited ? <CitedSummary body={cited.body} cites={cited.cites} sources={sources} /> : <BioSection content={description} emptyMessage="No description available yet." />}
               {current.length > 0 && (
                 <section>
                   <h2 className="text-xl font-bold mb-4">Key people</h2>
