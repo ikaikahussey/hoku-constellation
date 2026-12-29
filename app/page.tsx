@@ -62,7 +62,7 @@ export default function HomePage() {
               <p className="text-muted mb-6">
                 HOKU Insider brings it together, links it to real people and organizations, and layers editorial analysis on top. The connections are the story.
               </p>
-              <Link href="/pricing" className={buttonClass('primary', 'lg')}>Start your free trial</Link>
+              <Link href="/pricing" className={buttonClass('primary', 'lg')}>{PRICING.trialDays ? 'Start your free trial' : 'See plans'}</Link>
             </div>
             <ul className="border border-rule divide-y divide-rule text-sm">
               <li className="p-4">Candidates, officeholders, lobbyists, donors, executives</li>

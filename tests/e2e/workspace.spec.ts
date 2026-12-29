@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
-import Stripe from 'stripe'
+import { createHmac } from 'node:crypto'
 
 /**
  * E10 end-to-end: sign up → create team → invite member → create client and watchlist → add bill →
@@ -7,8 +7,8 @@ import Stripe from 'stripe'
  * export CSV → subscribe to the ICS feed.
  *
  * Offline: Neon Auth is hosted, so "sign up" uses the localhost-only test session
- * (E2E_TEST_AUTH_SECRET, see lib/auth.ts). The Pro upgrade arrives through the real signed Stripe
- * webhook route; emails land in the in-process outbox (EMAIL_TRANSPORT=memory).
+ * (E2E_TEST_AUTH_SECRET, see lib/auth.ts). The Pro upgrade arrives through the real signed
+ * payment event route; emails land in the in-process outbox (EMAIL_TRANSPORT=memory).
  */
 test.skip(!!process.env.BASE_URL, 'offline flow: runs against the local PGlite server only')
 
@@ -16,7 +16,7 @@ const RUN = Date.now().toString(36)
 const OWNER = { id: `e2e-owner-${RUN}`, email: `owner-${RUN}@example.com`, name: 'E2E Owner' }
 const MEMBER = { id: `e2e-member-${RUN}`, email: `member-${RUN}@example.com`, name: 'E2E Member' }
 const BILL_ID = '00000000-0000-4000-8000-000000000004' // SB1234 (2026), seeded by tests/e2e/db-server.ts
-const WEBHOOK_SECRET = process.env.STRIPE_WEBHOOK_SECRET ?? 'whsec_e2e_secret'
+const WEBHOOK_SECRET = process.env.EASIER_WEBHOOK_SECRET ?? 'e2e-easier-webhook-secret'
 const CRON = process.env.CRON_SECRET ?? 'e2e-cron-secret'
 
 const signIn = async (page: Page, u: typeof OWNER) => {
@@ -45,11 +45,13 @@ test('professional workflow from sign-up to calendar feed', async ({ page, brows
   const teamId = await page.locator('[data-team-id]').getAttribute('data-team-id')
   expect(teamId).toMatch(/^[0-9a-f-]{36}$/)
 
-  // Upgrade to Pro (3 seats) through the signed Stripe webhook.
-  const payload = JSON.stringify({ id: `evt_${RUN}`, object: 'event', type: 'customer.subscription.updated', data: { object: {
-    id: `sub_${RUN}`, object: 'subscription', customer: `cus_${RUN}`, status: 'active', collection_method: 'charge_automatically', metadata: { team_id: teamId },
-    items: { object: 'list', data: [{ id: `si_${RUN}`, quantity: 3, price: { id: process.env.STRIPE_PRICE_PRO_YEARLY ?? 'price_e2e_pro_yearly' } }] } } } })
-  const hook = await page.request.post('/api/webhook/stripe', { data: payload, headers: { 'content-type': 'application/json', 'stripe-signature': Stripe.webhooks.generateTestHeaderString({ payload, secret: WEBHOOK_SECRET }) } })
+  // Upgrade to Pro (3 seats) through a signed payment event.
+  const payload = JSON.stringify({ id: `evt_${RUN}`, source: 'pay', type: 'customer.subscription.updated', data: { type: 'customer.subscription.updated', data: { object: {
+    id: `sub_${RUN}`, object: 'subscription', customer: `cus_${RUN}`, status: 'active', collection_method: 'charge_automatically',
+    metadata: { team_id: teamId, plan: 'pro', interval: 'year' }, items: { data: [{ quantity: 3 }] } } } } })
+  const t = Math.floor(Date.now() / 1000)
+  const signature = `t=${t},v1=${createHmac('sha256', WEBHOOK_SECRET).update(`${t}.${payload}`).digest('hex')}`
+  const hook = await page.request.post('/api/webhook/easier', { data: payload, headers: { 'content-type': 'application/json', 'x-easier-signature': signature } })
   expect(hook.ok(), await hook.text()).toBe(true)
   await page.goto('/workspace/billing')
   await expect(page.getByText(/billed annually · 3 seats/)).toBeVisible()

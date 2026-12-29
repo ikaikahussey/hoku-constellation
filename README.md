@@ -7,7 +7,7 @@ https://constellation.hoku.fm.
 ## Develop
 
 ```bash
-cp .env.example .env.local        # Neon, Neon Auth, Stripe, PostHog keys
+cp .env.example .env.local        # Neon, Neon Auth, Easier Pay, PostHog keys
 npm install
 npm run dev
 ```

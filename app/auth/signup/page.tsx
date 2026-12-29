@@ -8,6 +8,7 @@ import { AuthShell, FormError } from '@/components/auth/AuthShell'
 import { Input } from '@/components/ui/Input'
 import { Button } from '@/components/ui/Button'
 import { BASE_PATH } from '@/lib/site'
+import { PRICING } from '@/lib/billing/plans'
 
 function SignupForm() {
   const router = useRouter()
@@ -59,7 +60,7 @@ function SignupForm() {
 
   return (
     <>
-      {plan && <p className="mb-4 text-sm text-muted text-center">You&apos;re signing up for the <span className="font-bold capitalize text-ink">{plan}</span> plan. Your 14-day free trial starts after checkout.</p>}
+      {plan && <p className="mb-4 text-sm text-muted text-center">You&apos;re signing up for the <span className="font-bold capitalize text-ink">{plan}</span> plan.{PRICING.trialDays > 0 && ` Your ${PRICING.trialDays}-day free trial starts after checkout.`}</p>}
       <form onSubmit={handleSubmit} className="space-y-4">
         <FormError message={error} />
         <Input label="Full name" type="text" autoComplete="name" required value={name} onChange={e => setName(e.target.value)} />

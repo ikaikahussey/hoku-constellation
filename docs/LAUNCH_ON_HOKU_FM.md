@@ -36,8 +36,8 @@ Do these only once the launch blockers in "Before launch" are cleared.
      ```
    - Vercel (`vercel.json`): two `rewrites`, `/insiders` and `/insiders/:path*`, to the same paths on
      `https://constellation.hoku.fm`.
-6. **Stripe webhook:** `https://constellation.hoku.fm/insiders/api/webhook/stripe`. Stripe does not follow
-   redirects, so an endpoint without the path stops working.
+6. **Payment events:** in Easier, set the app's webhook address to
+   `https://constellation.hoku.fm/insiders/api/webhook/easier`. An address without the path stops working.
 7. **Check:** sign up, sign in with email and with Google, sign out, open `/workspace`, submit a correction,
    and ask a question. The last one matters because the forwarding host limits how long a request may take.
 8. **Uptime monitor:** `https://hoku.fm/insiders/api/health`.

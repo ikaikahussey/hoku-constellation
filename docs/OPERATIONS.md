@@ -8,7 +8,7 @@ This runbook covers the Part E services: alerts, reports, briefings, Q&A, billin
 |---|---|
 | Alert pipeline (matcher, delivery, digests) | Implemented and tested, including a latency test and a 500 × 5,000 load simulation |
 | Reports, briefings, Q&A | Implemented. Needs `ANTHROPIC_API_KEY`; without it, reports and briefings are compiled from facts only |
-| Billing (Stripe test mode) | Implemented. Live objects wait on the owner; see `docs/PRICING.md` |
+| Billing (Easier Pay) | Implemented. Turning on live payments waits on the owner; see `docs/PRICING.md` |
 | Sentry | Wired in. Needs `SENTRY_DSN` and `NEXT_PUBLIC_SENTRY_DSN` from the owner's Sentry project |
 | Uptime and status page | `/api/health` is ready. The Better Stack account is owner-provided; steps below |
 | Neon point-in-time restore | **Not verified from this environment** (no Neon console access). Steps and the drill procedure are below |
@@ -89,7 +89,7 @@ These are the new variables; `.env.example` lists them all.
 | `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL` | Narratives. `ANTHROPIC_MODEL` defaults to `claude-opus-5-5`. Requests use structured output and server-side refusal fallback |
 | `SENTRY_DSN`, `NEXT_PUBLIC_SENTRY_DSN` | Error monitoring |
 | `OWNER_EMAIL` | Feedback, weekly partner summary, freshness alarms |
-| `STRIPE_PRICE_*`, `STRIPE_COUPON_*` | See `docs/PRICING.md` |
+| `EASIER_URL`, `EASIER_TOKEN`, `EASIER_WEBHOOK_SECRET` | See `docs/PRICING.md` |
 
 ## Monitoring
 

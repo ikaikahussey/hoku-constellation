@@ -26,7 +26,7 @@ export default function PrivacyPage() {
           <h2>What we collect</h2>
           <ul>
             <li><strong>Account information.</strong> When you create an account we store your email address, your name if you provide one, and a hashed password (or the identifier returned by Google if you sign in with Google).</li>
-            <li><strong>Subscription information.</strong> Payments are processed by Stripe. We store your Stripe customer and subscription identifiers, your plan, and your subscription status. We never see or store full card numbers.</li>
+            <li><strong>Subscription information.</strong> Payments are processed by Stripe and reach it through Easier, our payment service. We store your Stripe customer and subscription identifiers, your plan, and your subscription status. We never see or store full card numbers.</li>
             <li><strong>Usage information.</strong> Pages you visit, features you use, and technical details such as browser type and approximate location derived from your IP address. See “Analytics” below.</li>
             <li><strong>Watch lists.</strong> If you choose to follow people or organizations for alerts, we store those selections with your account.</li>
             <li><strong>Team workspace content.</strong> For HOKU Insider Pro and Organization teams we store what your team creates: team membership and roles, invitations (the invitee’s email address), clients and their report recipients, watchlists, alert rules, private notes, client reports, and uploaded logos. This content is visible only to members of your team and to HOKU Insider staff who support the service. Notes and reports stay with the team when a member leaves.</li>
@@ -73,6 +73,7 @@ export default function PrivacyPage() {
           </p>
           <ul>
             <li>Neon: database and authentication</li>
+            <li>Easier: starts and changes subscriptions; it receives your billing email, plan, and team name</li>
             <li>Stripe: payments and invoices</li>
             <li>PostHog: product analytics</li>
             <li>Vercel: hosting</li>

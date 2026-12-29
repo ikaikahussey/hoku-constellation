@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { Header } from '@/components/layout/Header'
 import { Footer } from '@/components/layout/Footer'
+import { TAX_TEXT } from '@/lib/billing/plans'
 
 export const metadata: Metadata = {
   title: 'Terms of Service',
@@ -46,7 +47,7 @@ export default function TermsPage() {
 
           <h2>Subscriptions and billing</h2>
           <p>
-            Paid plans renew automatically until cancelled. Pro and Organization plans are billed per seat; seat changes are prorated. Invoiced plans are due within 30 days of the invoice date, and access may be suspended for invoices more than 30 days overdue. Trials convert to paid at the end of the trial period unless cancelled. You may cancel at any time; access continues until the end of the paid period. Discounts for nonprofits and newsrooms require eligibility and may be withdrawn if the eligibility is not met. Prices are listed on the <Link href="/pricing">pricing page</Link> and may change with notice.
+            Paid plans renew automatically until cancelled. Pro and Organization plans are billed per seat; seat changes are prorated. Invoiced plans are due within 30 days of the invoice date, and access may be suspended for invoices more than 30 days overdue. {TAX_TEXT} is added to every charge. Trials convert to paid at the end of the trial period unless cancelled. You may cancel at any time; access continues until the end of the paid period. Discounts for nonprofits and newsrooms require eligibility and may be withdrawn if the eligibility is not met. Prices are listed on the <Link href="/pricing">pricing page</Link> and may change with notice.
           </p>
 
           <h2>Acceptable use</h2>

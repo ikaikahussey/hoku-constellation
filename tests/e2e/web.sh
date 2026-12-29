@@ -14,15 +14,12 @@ export NEXT_PUBLIC_NEON_AUTH_URL="${NEXT_PUBLIC_NEON_AUTH_URL:-http://127.0.0.1:
 export NEXT_PUBLIC_NEON_DATA_API_URL="${NEXT_PUBLIC_NEON_DATA_API_URL:-http://127.0.0.1:9/rest/v1}"
 export NEXT_PUBLIC_SITE_URL="${E2E_SITE_URL:-http://127.0.0.1:${E2E_WEB_PORT:-3100}}"
 export NEXT_TELEMETRY_DISABLED=1
-# Part E offline flow: test sessions (localhost only), in-process email outbox, signed Stripe webhooks.
+# Part E offline flow: test sessions (localhost only), in-process email outbox, signed payment events.
 export E2E_TEST_AUTH_SECRET="${E2E_TEST_AUTH_SECRET:-e2e-test-auth-secret-0123456789}"
 export EMAIL_TRANSPORT=memory
 export CRON_SECRET="${CRON_SECRET:-e2e-cron-secret}"
 export APP_ENCRYPTION_KEY="${APP_ENCRYPTION_KEY:-MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=}"
-export STRIPE_SECRET_KEY="${STRIPE_SECRET_KEY:-sk_test_e2e_unused}"
-export STRIPE_WEBHOOK_SECRET="${STRIPE_WEBHOOK_SECRET:-whsec_e2e_secret}"
-export STRIPE_PRICE_PRO_YEARLY="${STRIPE_PRICE_PRO_YEARLY:-price_e2e_pro_yearly}"
-export STRIPE_PRICE_PRO_MONTHLY="${STRIPE_PRICE_PRO_MONTHLY:-price_e2e_pro_monthly}"
+export EASIER_WEBHOOK_SECRET="${EASIER_WEBHOOK_SECRET:-e2e-easier-webhook-secret}"
 export OWNER_EMAIL="${OWNER_EMAIL:-owner@example.com}"
 # The site and auth addresses are compiled into the build, so a build made for others is not reused.
 stamp="$NEXT_PUBLIC_SITE_URL $NEXT_PUBLIC_NEON_AUTH_URL"

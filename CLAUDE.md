@@ -12,7 +12,7 @@ is the single source of truth). Repo: https://github.com/ikaikahussey/hoku-const
 
 Next.js 16 (App Router, `proxy.ts` not middleware, async `params`/`cookies()`), React 19,
 TypeScript, Tailwind CSS v4 (`@theme` tokens), Neon Postgres (pgvector, pg_trgm, RLS),
-Neon Auth (Managed Better Auth), Neon Data API (PostgREST), Stripe, PostHog, Vercel Speed Insights,
+Neon Auth (Managed Better Auth), Neon Data API (PostgREST), Easier Pay (Stripe), PostHog, Vercel Speed Insights,
 D3 v7, Recharts v3. Tests: Vitest on PGlite (no Docker), Playwright for e2e.
 
 ## Schema — five core tables (`db/migrations/001_core_schema.sql`)
@@ -49,7 +49,7 @@ property, and ethics types; staff sees everything including `review`/`unmatched`
 - `lib/auth.ts` — `getAuth()`, `getCurrentUser()` → `{ account, entitlements, isStaff, canAccessGated, … }`.
   Offline e2e sessions (`E2E_TEST_AUTH_SECRET`, localhost only) are the only non-Neon sign-in path.
 - `lib/workspace.ts` — `requireWorkspace()` → user, active team, team features. `lib/teams.ts` (membership,
-  invitations, seats), `lib/billing/` (Stripe seats/invoices/webhook; prices in `config/pricing.json`).
+  invitations, seats), `lib/billing/` (seats/invoices/events through Easier Pay; prices, trial and tax in `config/pricing.json`).
 - `lib/alerts/` — matcher (new documents/edges → `app.alert_event`), delivery (Resend, Slack, digests,
   burst collapse, quiet hours), called after each import batch and by `workers/alerts.ts`.
 - `lib/ai/` (Claude client + citation validator), `lib/reports/`, `lib/briefings/`, `lib/ask/`,
@@ -68,7 +68,7 @@ property, and ethics types; staff sees everything including `review`/`unmatched`
 - `scripts/import/<source>.ts` CLI wrappers; `workers/import-<source>.ts` + `workers/launchd/*.plist`
   for the Mac mini; `scripts/db/` port, reconcile, user migration, parity tools.
 - `app/api/analytics/**` (subscriber routes), `app/api/v1/**` (API tier), `app/api/admin/**`
-  (staff session), `app/api/auth/[...path]` (Neon Auth handler), `app/api/webhook/stripe`.
+  (staff session), `app/api/auth/[...path]` (Neon Auth handler), `app/api/webhook/easier`.
 - `lib/site.ts` — `SITE_URL`, `BASE_PATH`, `appPath()`. The site can run under a path of another domain, so plain
   `<a>`, `<form action>` and `fetch()` wrap paths in `appPath('/…')`; `next/link`, the router and `redirect()` do not.
 - `components/brand/Wordmark.tsx`, `components/ui/*`, `components/graph/*`, `components/analytics/*`.
