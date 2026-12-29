@@ -31,79 +31,77 @@ export function degreeCentrality(adj: AdjMap): Map<string, number> {
   return out
 }
 
+/** Compressed adjacency: neighbours of node i are `targets[offsets[i]..offsets[i + 1]]`. */
+function toIndexed(adj: AdjMap): { nodes: string[]; offsets: Int32Array; targets: Int32Array } {
+  const nodes = [...adj.keys()]
+  const index = new Map(nodes.map((id, i) => [id, i]))
+  const offsets = new Int32Array(nodes.length + 1)
+  nodes.forEach((id, i) => { offsets[i + 1] = offsets[i] + adj.get(id)!.size })
+  const targets = new Int32Array(offsets[nodes.length])
+  let k = 0
+  for (const id of nodes) for (const m of adj.get(id)!) targets[k++] = index.get(m)!
+  return { nodes, offsets, targets }
+}
+
 /**
- * Brandes' betweenness (unweighted). O(V·E). Fine for HI-scale (~5–20k nodes).
- * Returns normalized betweenness in [0, 1].
+ * Brandes' betweenness (unweighted), O(V·E), on typed arrays so graphs with millions of links stay
+ * tractable. Values are scaled by 2 / ((n - 1)(n - 2)); callers compare them with the graph's maximum.
  */
 export function betweennessCentrality(adj: AdjMap): Map<string, number> {
-  const nodes = [...adj.keys()]
-  const cb = new Map<string, number>()
-  for (const n of nodes) cb.set(n, 0)
+  const { nodes, offsets, targets } = toIndexed(adj)
+  const n = nodes.length
+  const cb = new Float64Array(n)
+  const sigma = new Float64Array(n)
+  const delta = new Float64Array(n)
+  const dist = new Int32Array(n).fill(-1)
+  const order = new Int32Array(n)
 
-  for (const s of nodes) {
-    const S: string[] = []
-    const P = new Map<string, string[]>()
-    const sigma = new Map<string, number>()
-    const d = new Map<string, number>()
-    for (const v of nodes) { P.set(v, []); sigma.set(v, 0); d.set(v, -1) }
-    sigma.set(s, 1); d.set(s, 0)
-    const Q: string[] = [s]
-    while (Q.length) {
-      const v = Q.shift()!
-      S.push(v)
-      for (const w of adj.get(v) ?? []) {
-        if ((d.get(w) ?? -1) < 0) {
-          Q.push(w)
-          d.set(w, (d.get(v) ?? 0) + 1)
-        }
-        if ((d.get(w) ?? -1) === (d.get(v) ?? 0) + 1) {
-          sigma.set(w, (sigma.get(w) ?? 0) + (sigma.get(v) ?? 0))
-          P.get(w)!.push(v)
-        }
+  for (let s = 0; s < n; s++) {
+    let head = 0, tail = 0
+    sigma[s] = 1; dist[s] = 0; order[tail++] = s
+    while (head < tail) {
+      const v = order[head++]
+      const next = dist[v] + 1
+      for (let k = offsets[v]; k < offsets[v + 1]; k++) {
+        const w = targets[k]
+        if (dist[w] < 0) { dist[w] = next; order[tail++] = w }
+        if (dist[w] === next) sigma[w] += sigma[v]
       }
     }
-    const delta = new Map<string, number>()
-    for (const v of nodes) delta.set(v, 0)
-    while (S.length) {
-      const w = S.pop()!
-      for (const v of P.get(w) ?? []) {
-        const ratio = (sigma.get(v) ?? 0) / (sigma.get(w) ?? 1)
-        delta.set(v, (delta.get(v) ?? 0) + ratio * (1 + (delta.get(w) ?? 0)))
+    for (let i = tail - 1; i > 0; i--) {
+      const w = order[i]
+      const share = (1 + delta[w]) / sigma[w]
+      const prev = dist[w] - 1
+      for (let k = offsets[w]; k < offsets[w + 1]; k++) {
+        const v = targets[k]
+        if (dist[v] === prev) delta[v] += sigma[v] * share
       }
-      if (w !== s) cb.set(w, (cb.get(w) ?? 0) + (delta.get(w) ?? 0))
+      cb[w] += delta[w]
     }
+    for (let i = 0; i < tail; i++) { const v = order[i]; sigma[v] = 0; delta[v] = 0; dist[v] = -1 }
   }
   // Normalize: divide by (n-1)(n-2) for undirected
-  const n = nodes.length
   const norm = n > 2 ? 2 / ((n - 1) * (n - 2)) : 0
-  for (const k of cb.keys()) cb.set(k, (cb.get(k) ?? 0) * norm)
-  return cb
+  return new Map(nodes.map((id, i) => [id, cb[i] * norm]))
 }
 
 /** Power iteration for eigenvector centrality. Deterministic start vector. */
 export function eigenvectorCentrality(adj: AdjMap, iterations = 50, tol = 1e-6): Map<string, number> {
-  const nodes = [...adj.keys()]
-  let x = new Map<string, number>()
-  for (const n of nodes) x.set(n, 1 / nodes.length)
+  const { nodes, offsets, targets } = toIndexed(adj)
+  const n = nodes.length
+  let x = new Float64Array(n).fill(1 / n)
   for (let iter = 0; iter < iterations; iter++) {
-    const y = new Map<string, number>()
-    for (const n of nodes) y.set(n, 0)
-    for (const n of nodes) {
-      for (const m of adj.get(n) ?? []) {
-        y.set(n, (y.get(n) ?? 0) + (x.get(m) ?? 0))
-      }
-    }
+    const y = new Float64Array(n)
     let norm = 0
-    for (const v of y.values()) norm += v * v
+    for (let i = 0; i < n; i++) {
+      for (let k = offsets[i]; k < offsets[i + 1]; k++) y[i] += x[targets[k]]
+      norm += y[i] * y[i]
+    }
     norm = Math.sqrt(norm) || 1
     let diff = 0
-    for (const n of nodes) {
-      const nv = (y.get(n) ?? 0) / norm
-      diff += Math.abs(nv - (x.get(n) ?? 0))
-      y.set(n, nv)
-    }
+    for (let i = 0; i < n; i++) { y[i] /= norm; diff += Math.abs(y[i] - x[i]) }
     x = y
     if (diff < tol) break
   }
-  return x
+  return new Map(nodes.map((id, i) => [id, x[i]]))
 }
