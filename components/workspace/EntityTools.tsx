@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { getWorkspace } from '@/lib/workspace'
 import { ActionForm } from './ActionForm'
 import { addNoteAction, addWatchItemAction } from '@/app/workspace/actions'
+import { appPath } from '@/lib/site'
 
 interface Props { entityId?: string; documentId?: string; kind?: string; path: string; name: string }
 
@@ -30,8 +31,8 @@ export async function EntityTools({ entityId, documentId, kind, path, name }: Pr
         {briefable && (ws.features.briefings
           ? <Link href={`/briefings/${entityId}`}>{kind === 'bill' ? 'Bill briefing' : 'Dossier'}</Link>
           : <span className="text-muted">{kind === 'bill' ? 'Bill briefings' : 'Dossiers'} are in <Link href="/pricing">Pro</Link></span>)}
-        {kind === 'bill' && ws.features.exports && <><a href={`/api/export/votes?bill=${entityId}`}>Votes CSV</a><a href={`/api/export/testimony?bill=${entityId}`}>Testimony CSV</a></>}
-        {kind !== 'bill' && entityId && ws.features.exports && <a href={`/api/export/contributions?entity=${entityId}`}>Contributions CSV</a>}
+        {kind === 'bill' && ws.features.exports && <><a href={appPath(`/api/export/votes?bill=${entityId}`)}>Votes CSV</a><a href={appPath(`/api/export/testimony?bill=${entityId}`)}>Testimony CSV</a></>}
+        {kind !== 'bill' && entityId && ws.features.exports && <a href={appPath(`/api/export/contributions?entity=${entityId}`)}>Contributions CSV</a>}
         <Link href={errorHref}>Report an error</Link>
       </div>
       {entityId && lists.length > 0 && (

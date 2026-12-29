@@ -1,6 +1,7 @@
 import { ImageResponse } from '@vercel/og'
 import { NextRequest } from 'next/server'
 import { WORDMARK_PATHS, WORDMARK_VIEWBOX } from '@/components/brand/wordmark-paths'
+import { SITE_URL } from '@/lib/site'
 
 export const runtime = 'edge'
 
@@ -46,7 +47,7 @@ export async function GET(request: NextRequest) {
 
         <div style={{ display: 'flex', justifyContent: 'space-between', color: MUTED, fontSize: '20px' }}>
           <span>Mapping Hawaiʻi’s power structure</span>
-          <span>constellation.hoku.fm</span>
+          <span>{SITE_URL.replace(/^https?:\/\//, '')}</span>
         </div>
       </div>
     ),

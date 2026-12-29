@@ -4,6 +4,7 @@
  * Used by client components for sign-in/sign-up/sign-out and RLS-scoped reads.
  */
 import { createClient } from '@neondatabase/neon-js'
+import { BASE_PATH } from '@/lib/site'
 
 type BrowserClient = ReturnType<typeof createClient>
 
@@ -24,7 +25,9 @@ export function getBrowserClient(): BrowserClient {
   if (!authUrl) throw new Error('NEXT_PUBLIC_NEON_AUTH_URL is not set')
   const dataApiUrl = process.env.NEXT_PUBLIC_NEON_DATA_API_URL ?? deriveDataApiUrl(authUrl)
   client = createClient({
-    auth: { url: authUrl, allowAnonymous: true },
+    // Sign-in goes through this app's /api/auth proxy, not straight to Neon's host: the session cookie
+    // has to be set on the site's own domain or the server never sees the session.
+    auth: { url: `${window.location.origin}${BASE_PATH}/api/auth`, allowAnonymous: true },
     dataApi: { url: dataApiUrl },
   })
   return client

@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useId, useState } from 'react'
+import { appPath } from '@/lib/site'
 
 interface Hit { id: string; kind: string; name: string; subtitle: string | null }
 
@@ -18,7 +19,7 @@ export function EntityPicker({ name = 'value', kind, label = 'Search', placehold
     if (!active) return
     const ctl = new AbortController()
     const t = setTimeout(() => {
-      fetch(`/api/search?q=${encodeURIComponent(q)}&limit=8${kind ? `&type=${kind}` : ''}`, { signal: ctl.signal })
+      fetch(appPath(`/api/search?q=${encodeURIComponent(q)}&limit=8${kind ? `&type=${kind}` : ''}`), { signal: ctl.signal })
         .then(r => r.json()).then(j => setHits(j.results ?? [])).catch(() => {})
     }, 200)
     return () => { clearTimeout(t); ctl.abort() }

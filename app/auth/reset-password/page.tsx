@@ -7,6 +7,7 @@ import { getAuthClient } from '@/lib/db/browser'
 import { AuthShell, FormError } from '@/components/auth/AuthShell'
 import { Input } from '@/components/ui/Input'
 import { Button } from '@/components/ui/Button'
+import { BASE_PATH } from '@/lib/site'
 
 /** Step 1: ask for the email and send a reset link that returns here with ?token=. */
 function RequestForm() {
@@ -19,7 +20,7 @@ function RequestForm() {
     e.preventDefault()
     setLoading(true)
     setError('')
-    const redirectTo = `${window.location.origin}/auth/reset-password`
+    const redirectTo = `${window.location.origin}${BASE_PATH}/auth/reset-password`
     const { error } = await safe(() => getAuthClient().requestPasswordReset({ email, redirectTo }))
     if (error) {
       setError(error.message ?? 'Could not send a reset link.')

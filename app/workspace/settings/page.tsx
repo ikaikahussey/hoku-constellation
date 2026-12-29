@@ -1,6 +1,7 @@
 import { requireWorkspace } from '@/lib/workspace'
 import { ActionForm } from '@/components/workspace/ActionForm'
 import { rotateCalendarAction } from '../actions'
+import { appPath } from '@/lib/site'
 
 export const metadata = { title: 'Calendar & settings' }
 
@@ -18,7 +19,7 @@ export default async function SettingsPage() {
       </section>
       <section className="border border-rule p-5">
         <h2 className="text-lg font-bold mb-2">Account</h2>
-        <p className="text-sm">Signed in as <span data-ph-mask>{ws.user.email}</span>. Manage your password and sign out from <a href="/account">your account</a>.</p>
+        <p className="text-sm">Signed in as <span data-ph-mask>{ws.user.email}</span>. Manage your password and sign out from <a href={appPath('/account')}>your account</a>.</p>
       </section>
     </div>
   )

@@ -69,6 +69,8 @@ property, and ethics types; staff sees everything including `review`/`unmatched`
   for the Mac mini; `scripts/db/` port, reconcile, user migration, parity tools.
 - `app/api/analytics/**` (subscriber routes), `app/api/v1/**` (API tier), `app/api/admin/**`
   (staff session), `app/api/auth/[...path]` (Neon Auth handler), `app/api/webhook/stripe`.
+- `lib/site.ts` — `SITE_URL`, `BASE_PATH`, `appPath()`. The site can run under a path of another domain, so plain
+  `<a>`, `<form action>` and `fetch()` wrap paths in `appPath('/…')`; `next/link`, the router and `redirect()` do not.
 - `components/brand/Wordmark.tsx`, `components/ui/*`, `components/graph/*`, `components/analytics/*`.
 - `app/providers.tsx` + `lib/analytics-events.ts` — PostHog. Event names only from `EVENTS`.
 
@@ -105,4 +107,4 @@ npx playwright test tests/e2e
 `docs/NEON_CUTOVER.md`, `docs/MIGRATION_INVENTORY.md`, `docs/PORT_RECONCILIATION.md`,
 `docs/EDGE_TYPES.md`, `docs/REBRAND.md`, `docs/ANALYTICS_EVENTS.md`, `docs/INGESTION_AUDIT.md`,
 `docs/INGESTION_REPORT.md`, `docs/HAWAII_CORPORATIONS.md`, `docs/PRICING.md`, `docs/OPERATIONS.md`,
-`docs/LEGAL_REVIEW_PACKET.md`.
+`docs/LEGAL_REVIEW_PACKET.md`, `docs/LAUNCH_ON_HOKU_FM.md`.

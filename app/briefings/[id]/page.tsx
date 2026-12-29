@@ -8,6 +8,7 @@ import { Footer } from '@/components/layout/Footer'
 import { UpgradeNotice } from '@/components/workspace/Upgrade'
 import { TrackBriefing } from '@/components/workspace/TrackBriefing'
 import { buttonClass } from '@/components/ui/Button'
+import { appPath } from '@/lib/site'
 
 export const dynamic = 'force-dynamic'
 export const metadata: Metadata = { title: 'Briefing', robots: { index: false } }
@@ -41,7 +42,7 @@ export default async function BriefingPage({ params }: Props) {
   const note = (ids: string[]) => ids.forEach(d => { if (!order.has(d)) order.set(d, order.size + 1) })
   c?.summary.sentences.forEach(s => note(s.documentIds))
   c?.sections.forEach(s => s.lines.forEach(l => note(l.documentIds)))
-  const cite = (ids: string[]) => ids.map(d => <sup key={d}><a href={`/documents/${d}`} className="link-quiet">[{order.get(d)}]</a></sup>)
+  const cite = (ids: string[]) => ids.map(d => <sup key={d}><a href={appPath(`/documents/${d}`)} className="link-quiet">[{order.get(d)}]</a></sup>)
   const back = kind === 'bill' ? `/bills/${id}` : null
   return (
     <>
@@ -55,7 +56,7 @@ export default async function BriefingPage({ params }: Props) {
                 <p className="text-xs uppercase tracking-wide text-muted">{kind === 'bill' ? 'Bill briefing' : 'Dossier'} · generated {new Date(row!.generated_at).toISOString().slice(0, 16).replace('T', ' ')} UTC</p>
                 <h1 className="text-3xl font-bold">{back ? <Link href={back} className="link-quiet">{c.entity.name}</Link> : c.entity.name}</h1>
               </div>
-              <a href={`/api/briefings/${id}/pdf`} className={buttonClass('secondary', 'sm')}>Download PDF</a>
+              <a href={appPath(`/api/briefings/${id}/pdf`)} className={buttonClass('secondary', 'sm')}>Download PDF</a>
             </header>
             <section>
               <h2 className="text-xl font-bold mb-2">Summary</h2>
@@ -71,7 +72,7 @@ export default async function BriefingPage({ params }: Props) {
             ))}
             <section>
               <h2 className="text-lg font-bold mb-2 pb-1 border-b border-ink">Sources</h2>
-              <ol className="text-sm space-y-1">{[...sources].sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0)).map(s => <li key={s.id}>[{order.get(s.id)}] <a href={`/documents/${s.id}`}>{s.title ?? s.source}</a> <span className="text-muted">— {s.source.replace(/_/g, ' ')}{s.doc_date ? `, ${s.doc_date}` : ''}</span></li>)}</ol>
+              <ol className="text-sm space-y-1">{[...sources].sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0)).map(s => <li key={s.id}>[{order.get(s.id)}] <a href={appPath(`/documents/${s.id}`)}>{s.title ?? s.source}</a> <span className="text-muted">— {s.source.replace(/_/g, ' ')}{s.doc_date ? `, ${s.doc_date}` : ''}</span></li>)}</ol>
             </section>
           </article>
         )}

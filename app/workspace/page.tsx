@@ -4,6 +4,7 @@ import { watchedBills, sortBills, hst, recentAlerts, onboarding, entityHref } fr
 import { EVENT_LABELS, type AlertEventType } from '@/lib/alerts/events'
 import { dismissOnboardingAction } from './actions'
 import { Badge } from '@/components/ui/Badge'
+import { appPath } from '@/lib/site'
 
 export const metadata = { title: 'Overview' }
 
@@ -69,7 +70,7 @@ export default async function WorkspaceHome({ searchParams }: Props) {
       <section aria-labelledby="bills">
         <div className="flex items-baseline justify-between gap-4 mb-3">
           <h2 id="bills" className="text-xl font-bold">My bills <span className="text-muted font-normal text-base tabular">({bills.length})</span></h2>
-          {ws.features.exports && bills.length > 0 && <a href={`/api/export/bills?sort=${sort}`} className="text-sm">Export CSV</a>}
+          {ws.features.exports && bills.length > 0 && <a href={appPath(`/api/export/bills?sort=${sort}`)} className="text-sm">Export CSV</a>}
         </div>
         {bills.length ? (
           <div className="overflow-x-auto">

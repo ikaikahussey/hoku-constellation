@@ -6,16 +6,21 @@ import posthog from 'posthog-js'
 import { PostHogProvider } from 'posthog-js/react'
 import { SpeedInsights } from '@vercel/speed-insights/next'
 import { identifyUser, resetAnalytics } from '@/lib/analytics-events'
+import { BASE_PATH, appPath } from '@/lib/site'
 
 const KEY = process.env.NEXT_PUBLIC_POSTHOG_KEY
 const RECORDING_EXCLUDED = [/^\/admin(\/|$)/, /^\/auth(\/|$)/, /^\/account(\/|$)/]
+
+// Vercel serves its Speed Insights script at the root of the domain, which is not this app's when the
+// site is served under a path of another one.
+const speedInsights = BASE_PATH ? null : <SpeedInsights />
 
 let initialized = false
 function initPostHog() {
   if (initialized || typeof window === 'undefined' || !KEY) return
   posthog.init(KEY, {
     // Reverse-proxied through next.config.ts rewrites so ad blockers do not drop events.
-    api_host: '/ingest',
+    api_host: appPath('/ingest'),
     ui_host: process.env.NEXT_PUBLIC_POSTHOG_HOST ?? 'https://us.posthog.com',
     capture_pageview: false, // captured manually on App Router navigations below
     capture_pageleave: true,
@@ -43,7 +48,7 @@ function PageviewTracker() {
     if (excluded) posthog.stopSessionRecording()
     else posthog.startSessionRecording()
     // Query strings are dropped from the URL so search terms never reach analytics.
-    posthog.capture('$pageview', { $current_url: `${window.location.origin}${pathname}`, has_query: searchParams.toString().length > 0 })
+    posthog.capture('$pageview', { $current_url: `${window.location.origin}${appPath(pathname)}`, has_query: searchParams.toString().length > 0 })
   }, [pathname, searchParams])
   return null
 }
@@ -70,13 +75,13 @@ function IdentitySync({ identity }: { identity: AnalyticsIdentity | null }) {
 
 export function Providers({ children, identity = null }: { children: ReactNode; identity?: AnalyticsIdentity | null }) {
   initPostHog()
-  if (!KEY) return <>{children}<SpeedInsights /></>
+  if (!KEY) return <>{children}{speedInsights}</>
   return (
     <PostHogProvider client={posthog}>
       <PageviewTracker />
       <IdentitySync identity={identity} />
       {children}
-      <SpeedInsights />
+      {speedInsights}
     </PostHogProvider>
   )
 }

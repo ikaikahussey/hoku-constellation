@@ -10,6 +10,7 @@ import { UpgradeNotice } from '@/components/workspace/Upgrade'
 import { Badge } from '@/components/ui/Badge'
 import { buttonClass } from '@/components/ui/Button'
 import { approveReportAction, deleteReportAction, sendReportAction } from '../../actions'
+import { appPath } from '@/lib/site'
 
 export const metadata = { title: 'Report' }
 
@@ -29,7 +30,7 @@ export default async function ReportPage({ params }: Props) {
     sections: [{ heading: '', blocks: c.narrative.blocks }, ...c.sections.map(s => ({ heading: s.title, blocks: s.items.map(i => ({ type: 'li' as const, runs: [{ text: i.text, cites: i.documentIds }] })) }))] }))
   const ordered = [...sources].sort((a, b) => (nums[a.id] ?? 0) - (nums[b.id] ?? 0))
   const warnings = uncitedSentences(c.narrative.blocks)
-  const cite = (ids: string[]) => ids.map(d => <sup key={d}><a href={`/documents/${d}`} className="link-quiet">[{nums[d]}]</a></sup>)
+  const cite = (ids: string[]) => ids.map(d => <sup key={d}><a href={appPath(`/documents/${d}`)} className="link-quiet">[{nums[d]}]</a></sup>)
   return (
     <div className="space-y-8">
       <header className="flex flex-wrap items-start justify-between gap-4">
@@ -41,8 +42,8 @@ export default async function ReportPage({ params }: Props) {
               {report.approved_at && ` · approved ${isoString(report.approved_at).slice(0, 10)}`}{report.sent_at && ` · sent ${isoString(report.sent_at).slice(0, 10)}`}</span></p>
         </div>
         <div className="flex gap-2">
-          <a href={`/api/reports/${report.id}/file?format=pdf`} className={buttonClass('secondary', 'sm')}>Download PDF</a>
-          <a href={`/api/reports/${report.id}/file?format=docx`} className={buttonClass('secondary', 'sm')}>Download Word</a>
+          <a href={appPath(`/api/reports/${report.id}/file?format=pdf`)} className={buttonClass('secondary', 'sm')}>Download PDF</a>
+          <a href={appPath(`/api/reports/${report.id}/file?format=docx`)} className={buttonClass('secondary', 'sm')}>Download Word</a>
         </div>
       </header>
 
@@ -83,7 +84,7 @@ export default async function ReportPage({ params }: Props) {
 
       <section>
         <h2 className="text-lg font-bold mb-2 pb-1 border-b border-ink">Sources</h2>
-        <ol className="text-sm space-y-1">{ordered.map(s => <li key={s.id}>[{nums[s.id]}] <a href={`/documents/${s.id}`}>{s.title ?? `${s.source} record`}</a> <span className="text-muted">— {s.source.replace(/_/g, ' ')}{s.doc_date ? `, ${s.doc_date}` : ''}</span></li>)}</ol>
+        <ol className="text-sm space-y-1">{ordered.map(s => <li key={s.id}>[{nums[s.id]}] <a href={appPath(`/documents/${s.id}`)}>{s.title ?? `${s.source} record`}</a> <span className="text-muted">— {s.source.replace(/_/g, ' ')}{s.doc_date ? `, ${s.doc_date}` : ''}</span></li>)}</ol>
       </section>
     </div>
   )

@@ -7,11 +7,12 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { getServiceDb } from '@/lib/db/service'
 import { verify } from '@/lib/crypto'
 import { unsubscribeRule } from '@/lib/alerts/rules'
+import { publicUrl } from '@/lib/site'
 
 const UUID = /^[0-9a-f-]{36}$/i
 
 export async function GET(request: NextRequest) {
-  const url = new URL('/alerts/unsubscribe', request.nextUrl.origin)
+  const url = new URL(`${publicUrl(request.nextUrl.origin)}/alerts/unsubscribe`)
   url.search = request.nextUrl.search
   return NextResponse.redirect(url, 303)
 }
@@ -23,7 +24,7 @@ export async function POST(request: NextRequest) {
   await unsubscribeRule(await getServiceDb(), r)
   const body = await request.text().catch(() => '')
   if (body.includes('List-Unsubscribe=One-Click')) return new NextResponse(null, { status: 204 })
-  const done = new URL('/alerts/unsubscribe', request.nextUrl.origin)
+  const done = new URL(`${publicUrl(request.nextUrl.origin)}/alerts/unsubscribe`)
   done.searchParams.set('done', '1')
   return NextResponse.redirect(done, 303)
 }

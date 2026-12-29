@@ -5,6 +5,7 @@ import { getSessionUser } from '@/lib/auth'
 import { Header } from '@/components/layout/Header'
 import { Footer } from '@/components/layout/Footer'
 import { Badge } from '@/components/ui/Badge'
+import { appPath } from '@/lib/site'
 
 export const dynamic = 'force-dynamic'
 export const metadata: Metadata = { title: 'Coverage', description: 'Every public source HOKU Insider ingests: what it covers, the date range held, when it last updated, and its freshness target.' }
@@ -46,7 +47,7 @@ export default async function CoveragePage() {
             </div>
           </section>
         ))}
-        <p className="text-sm">Found a gap or an error? <a href="/corrections/new?page=/coverage">Report it</a>. See also <a href="/methodology">methodology</a>.</p>
+        <p className="text-sm">Found a gap or an error? <a href={appPath('/corrections/new?page=/coverage')}>Report it</a>. See also <a href={appPath('/methodology')}>methodology</a>.</p>
       </main>
       <Footer />
     </>

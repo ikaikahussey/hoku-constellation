@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import './globals.css'
 import { Providers, type AnalyticsIdentity } from './providers'
 import { getCurrentUser } from '@/lib/auth'
+import { SITE_URL, appPath } from '@/lib/site'
 
 export const dynamic = 'force-dynamic'
 
@@ -12,8 +13,8 @@ export const metadata: Metadata = {
   },
   description:
     'HOKU Insider maps the people, money, and connections behind every major decision in Hawaiʻi. A searchable database of candidates, officeholders, lobbyists, donors, and organizations.',
-  metadataBase: new URL((process.env.NEXT_PUBLIC_SITE_URL || 'https://constellation.hoku.fm').trim()),
-  icons: '/icon.svg',
+  metadataBase: new URL(SITE_URL),
+  icons: appPath('/icon.svg'),
   openGraph: {
     siteName: 'HOKU Insider',
     type: 'website',

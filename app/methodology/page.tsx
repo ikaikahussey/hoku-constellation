@@ -4,6 +4,7 @@ import { AUTO_MATCH_THRESHOLD, REVIEW_THRESHOLD } from '@/lib/entity-match'
 import { getSessionUser } from '@/lib/auth'
 import { Header } from '@/components/layout/Header'
 import { Footer } from '@/components/layout/Footer'
+import { appPath } from '@/lib/site'
 
 export const metadata: Metadata = { title: 'Methodology', description: 'How HOKU Insider builds influence scores, matches records to people and organizations, and writes AI summaries, and the limits of each.' }
 
@@ -23,7 +24,7 @@ export default async function MethodologyPage() {
         <p>HOKU Insider compiles public records: campaign finance, lobbying, ethics filings, legislative actions, contracts, property, and regulatory dockets. Every fact is tied to the source document it came from. This page explains how the records are connected, scored, and summarized, and where each method falls short.</p>
 
         <h2>Records and relationships</h2>
-        <p>Each source record is stored as a document with a checksum of the original. Each fact in a record, such as a contribution, a vote, a board appointment, or a filing, becomes one relationship that points back to that document. Coverage and update times for every source are on the <a href="/coverage">coverage page</a>.</p>
+        <p>Each source record is stored as a document with a checksum of the original. Each fact in a record, such as a contribution, a vote, a board appointment, or a filing, becomes one relationship that points back to that document. Coverage and update times for every source are on the <a href={appPath('/coverage')}>coverage page</a>.</p>
         <p><strong>Limits.</strong> Records are only as complete and correct as the agency that publishes them. Some filings are late, amended, or scanned. A missing relationship does not mean the relationship does not exist.</p>
 
         <h2>Matching records to people and organizations</h2>
@@ -33,7 +34,7 @@ export default async function MethodologyPage() {
           <li>Otherwise by name. Names are normalized (case, punctuation, ʻokina and kahakō, suffixes), then compared for similarity.</li>
         </ol>
         <p>Matches scoring at least {Math.round(AUTO_MATCH_THRESHOLD * 100)}% are linked automatically. Matches from {Math.round(REVIEW_THRESHOLD * 100)}% to {Math.round(AUTO_MATCH_THRESHOLD * 100)}% go to staff review. Anything lower keeps the name exactly as filed and is not linked. Bills, dockets, and parcels are matched only by their official numbers. Separate records known to be the same entity are merged, and the merge is kept.</p>
-        <p><strong>Limits.</strong> Two people with the same name can be confused when no identifier is available, and one person can appear under several spellings. Unlinked names stay visible in their source documents. <a href="/corrections/new?page=/methodology">Report a wrong match</a>.</p>
+        <p><strong>Limits.</strong> Two people with the same name can be confused when no identifier is available, and one person can appear under several spellings. Unlinked names stay visible in their source documents. <a href={appPath('/corrections/new?page=/methodology')}>Report a wrong match</a>.</p>
 
         <h2>Influence scores</h2>
         <p>The influence score (0–100) is a weighted combination of six measures, each computed from recorded relationships and ranked against all scored entities:</p>
