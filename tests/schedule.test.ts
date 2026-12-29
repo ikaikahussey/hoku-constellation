@@ -18,7 +18,8 @@ describe('importer scheduling', () => {
     expect(isDue(getSource('elections'), undefined, now)).toBe(false)           // planned, not live
     expect(isDue(getSource('employee_compensation'), undefined, now)).toBe(false) // manual
     expect(isDue({ ...csc, paused: true }, undefined, now)).toBe(false)              // paused by the owner
-    expect(isDue(getSource('capitol_measures'), undefined, now)).toBe(false)
+    expect(isDue(getSource('puc'), undefined, now)).toBe(false)                    // paused in the registry
+    expect(isDue(getSource('capitol_measures'), undefined, now)).toBe(true)
   })
   it('selects due live sources, never-run first, then least recently run', async () => {
     const db = await createTestDb()

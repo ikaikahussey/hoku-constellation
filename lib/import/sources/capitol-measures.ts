@@ -1,25 +1,28 @@
 /**
  * Hawaiʻi State Legislature — measures (bills, resolutions) with introducers and status.
  *
- * Source: data.capitol.hawaii.gov publishes per-session measure lists in the "Measure Status" reports
- * (`/sessions/session<YYYY>/bills/` listing pages) and a machine-readable extract via the Legislature's
- * "Reports and Lists" (`https://data.capitol.hawaii.gov/sessions/session<YYYY>/bills/<Measure>.htm`).
- * Each measure page carries title, description, introducer(s), current referral and status history.
+ * Source: data.capitol.hawaii.gov, the Legislature's data host.
+ *   - `/sessions/session<YYYY>/bills/` lists every measure document of a session.
+ *   - `/session/measure_indiv.aspx?billtype=HB&billnumber=1800&year=2026` is the status page: title,
+ *     description, introducers, referral, status history. Past sessions redirect to an archive page with
+ *     the same fields. (`bills/<MEASURE>_.HTM` is the bill's text and has no status.)
+ * The same pages on www.capitol.hawaii.gov refuse automated requests, so that host is never fetched.
  *
  * Bills are authoritative entities (kind='bill', identifiers.measure = "<session>:<MEASURE>") and are
- * always created. Introducers resolve to legislators; the 'sponsored' edge carries role = 'introducer'
- * or 'co-introducer' (introducer order 1 vs >1). Status history lines are kept in document.raw.
+ * always created. Introducers are printed as surnames and resolve through capitol-roster.ts; the
+ * 'sponsored' edge carries role = 'introducer' or 'co-introducer' (introducer order 1 vs >1).
+ * Status history is kept oldest first in document.raw; alerts and briefings read the last line as current.
  */
 import type { Db } from '@/lib/db/types'
 import { fetchText } from '../http'
 import { processRecord, emptyResult, resolveRef, type BatchResult, type EdgeInput } from '../pipeline'
-import { cleanName, canonicalPersonName, toIsoDate, normalizeMeasure } from '../normalize'
+import { cleanName, toIsoDate, normalizeMeasure } from '../normalize'
+import { resolveMember } from './capitol-roster'
 import type { ImportOptions, SourcePage } from '../types'
 import { load } from 'cheerio'
 
 export const SOURCE_KEY = 'capitol_measures'
 export const DATA_BASE = 'https://data.capitol.hawaii.gov'
-export const SITE_BASE = 'https://www.capitol.hawaii.gov'
 
 export const currentSession = () => String(new Date().getFullYear())
 
@@ -57,7 +60,9 @@ export function parseMeasureList(html: string): string[] {
 export function parseMeasurePage(html: string, session: string, url: string): MeasureParsed | null {
   const $ = load(html)
   const text = (sel: string) => cleanName($(sel).first().text())
-  const measureRaw = text('#ctl00_ContentPlaceHolderCol1_LabelMeasureNumber, .measure-number, td.measureNumber, h1') ?? (html.match(/\b(HB|SB|HR|SR|HCR|SCR|GM)\s?(\d+)/i) ? `${RegExp.$1}${RegExp.$2}` : null)
+  const measureRaw = text('#MainContent_LinkButtonMeasure, #ctl00_ContentPlaceHolderCol1_LabelMeasureNumber')
+    ?? $('title').text().match(/Measure Status Details for ([A-Z]+\s?\d+)/i)?.[1].replace(/\s/g, '')
+    ?? null
   if (!measureRaw) return null
   const measure = normalizeMeasure(measureRaw.replace(/\s.*$/, ''))
   const type = measure.match(/^[A-Z]+/)?.[0] ?? 'other'
@@ -73,8 +78,12 @@ export function parseMeasurePage(html: string, session: string, url: string): Me
     })
     return found
   }
-  const introducersRaw = text('#ctl00_ContentPlaceHolderCol1_ListViewIntroducer, .introducers') ?? labelled(/^Introducer\(s\)?:?$/i)
-  const introducers = (introducersRaw ?? '').split(/[,;]|\band\b/).map(s => cleanName(s.replace(/\(.*?\)/g, ''))).filter((s): s is string => !!s && s.length > 2)
+  // A field the page shows empty stays empty; the label search would pick up the next row.
+  const field = (sel: string, label: RegExp) => $(sel).length ? text(sel) : labelled(label)
+  const introducersRaw = field('[id^="MainContent_ListView1_introducerLabel"], #ctl00_ContentPlaceHolderCol1_ListViewIntroducer', /^Introducer\(s\)?:?$/i)
+  // "LEE, M." is one member; protect the initial's comma before splitting the list.
+  const introducers = (introducersRaw ?? '').replace(/\(.*?\)/g, '').replace(/,\s*([A-Z])\.(?=\s*(?:,|$))/g, '\u0000$1.')
+    .split(/[,;]|\band\b/).map(s => cleanName(s.replace('\u0000', ', '))).filter((s): s is string => !!s && s.length > 2)
   const history: MeasureParsed['statusHistory'] = []
   $('table').each((_, table) => {
     const head = $(table).find('tr').first().text().toLowerCase()
@@ -84,14 +93,18 @@ export function parseMeasurePage(html: string, session: string, url: string): Me
       if (cells.length >= 2 && cells[cells.length - 1]) history.push({ date: toIsoDate(cells[0]), chamber: cells.length >= 3 ? cells[1] : null, text: cells[cells.length - 1] })
     })
   })
-  const description = text('#ctl00_ContentPlaceHolderCol1_LabelDescription, .description') ?? labelled(/^Description:?$/i)
-  const title = text('#ctl00_ContentPlaceHolderCol1_LabelMeasureTitle, .measure-title') ?? labelled(/^(Measure Title|Report Title):?$/i)
+  // The site lists the newest line first; keep oldest first so the last line is the current status.
+  const dated = history.filter(h => h.date)
+  if (dated.length > 1 && dated[0].date! > dated[dated.length - 1].date!) history.reverse()
+  history.sort((x, y) => (x.date && y.date ? x.date.localeCompare(y.date) : 0))
+  const description = field('[id^="MainContent_ListView1_descriptionLabel"], #ctl00_ContentPlaceHolderCol1_LabelDescription', /^Description:?$/i)
+  const title = field('[id^="MainContent_ListView1_measure_titleLabel"], #ctl00_ContentPlaceHolderCol1_LabelMeasureTitle', /^(Measure Title|Report Title):?$/i)
   return {
     measure, session, chamber: chamberFor(type), measureType: type, title, description, introducers,
-    currentReferral: text('#ctl00_ContentPlaceHolderCol1_LabelCurrentReferral') ?? labelled(/^Current Referral:?$/i),
+    currentReferral: field('[id^="MainContent_ListView1_current_referralLabel"], #ctl00_ContentPlaceHolderCol1_LabelCurrentReferral', /^Current Referral:?$/i),
     currentStatus: history.length ? history[history.length - 1].text : labelled(/^Current Status:?$/i),
     introducedDate: history.find(h => /introduc|offered|received/i.test(h.text))?.date ?? history[0]?.date ?? null,
-    statusHistory: history, companion: text('#ctl00_ContentPlaceHolderCol1_LabelCompanion') ?? labelled(/^Companion:?$/i), url,
+    statusHistory: history, companion: field('[id^="MainContent_ListView1_companionLabel"], #ctl00_ContentPlaceHolderCol1_LabelCompanion', /^Companion:?$/i), url,
   }
 }
 
@@ -115,28 +128,51 @@ export async function cachedMeasureList(db: Db, source: string, session: string)
     [source, JSON.stringify({ session, at: new Date().toISOString(), measures })])
   return measures
 }
-export const measureUrl = (session: string, measure: string) => `${DATA_BASE}/sessions/session${session}/bills/${measure}_.HTM`
-export const siteMeasureUrl = (session: string, measure: string) => `${SITE_BASE}/session/measure_indiv.aspx?billtype=${measure.match(/^[A-Z]+/)?.[0]}&billnumber=${measure.replace(/^[A-Z]+/, '')}&year=${session}`
+export const siteMeasureUrl = (session: string, measure: string) => `${DATA_BASE}/session/measure_indiv.aspx?billtype=${measure.match(/^[A-Z]+/)?.[0]}&billnumber=${measure.replace(/^[A-Z]+/, '')}&year=${session}`
+
+/** Stop a batch after this many page failures in a row: the source is down, and the cursor must not move past unread bills. */
+export const MAX_CONSECUTIVE_FAILURES = 4
 
 export async function importBatch(db: Db, offset: number, batchSize: number, opts: ImportOptions = {}): Promise<BatchResult> {
   const log = opts.log ?? (() => {})
   const params = opts.params ?? {}
-  const session = params.session ?? currentSession()
+  let session = params.session ?? currentSession()
   const result = emptyResult(offset)
 
   let page: SourcePage<MeasureParsed>
   if (opts.pageSource) {
     page = (await opts.pageSource(offset, batchSize, params)) as unknown as SourcePage<MeasureParsed>
   } else {
-    const all = await cachedMeasureList(db, SOURCE_KEY, session)
-    const slice = all.slice(offset, offset + batchSize)
+    let all = await cachedMeasureList(db, SOURCE_KEY, session)
+    let slice = all.slice(offset, offset + batchSize)
+    if (!all.length && !params.session) {
+      // January, before the first bills of the new session are filed: finish loading last session.
+      session = String(Number(session) - 1)
+      all = await cachedMeasureList(db, SOURCE_KEY, session)
+      slice = all.slice(offset, offset + batchSize)
+    }
+    let toFetch = slice
+    if (session !== currentSession()) {
+      // A past session no longer changes, so a page already stored is not fetched again.
+      const have = await db.many<{ id: string }>(`select source_record_id id from document where source = $1 and source_record_id = any($2)`, [SOURCE_KEY, slice.map(m => `${session}:${m}`)])
+      const stored = new Set(have.map(h => h.id))
+      toFetch = slice.filter(m => !stored.has(`${session}:${m}`))
+    }
     const records: MeasureParsed[] = []
-    for (const m of slice) {
-      const url = measureUrl(session, m)
+    let failures = 0
+    for (const m of toFetch) {
+      const url = siteMeasureUrl(session, m)
       try {
-        const parsed = parseMeasurePage(await fetchText(url), session, url)
-        if (parsed) records.push(parsed)
-      } catch (e) { result.errors++; log(`${m}: ${(e as Error).message}`) }
+        const html = await fetchText(url, { timeoutMs: 15_000, retries: 2 })
+        if (/Measure Not Found/i.test(html)) { result.errors++; log(`${m}: no status page`); continue }
+        const parsed = parseMeasurePage(html, session, url)
+        if (!parsed) throw new Error('not a measure status page')
+        records.push(parsed)
+        failures = 0
+      } catch (e) {
+        result.errors++; log(`${m}: ${(e as Error).message}`)
+        if (++failures >= MAX_CONSECUTIVE_FAILURES) throw new Error(`${failures} measure pages failed in a row, last ${m}: ${(e as Error).message}`)
+      }
     }
     page = { records, total: all.length, done: offset + slice.length >= all.length }
     // Advance past measures whose page failed; they are retried on the next full pass, not forever.
@@ -159,8 +195,9 @@ export async function importBatch(db: Db, offset: number, batchSize: number, opt
           else await d.query(`update entity set attributes = attributes || $2::jsonb where id = $1`, [bill.entityId, JSON.stringify({ current_status: m.currentStatus, title: m.title, description: m.description, current_referral: m.currentReferral })])
           const edges: EdgeInput[] = []
           for (const [i, name] of m.introducers.entries()) {
-            // Legislators are an authoritative roster → create person when missing.
-            const person = await resolveRef(d, { kind: 'person', rawName: name, canonicalName: canonicalPersonName(name), createIfMissing: true, attributes: { entity_types: ['person', 'legislator'], chamber: m.chamber === 'H' ? 'House' : m.chamber === 'S' ? 'Senate' : undefined } })
+            const person = m.chamber === 'H' || m.chamber === 'S'
+              ? await resolveMember(d, name, m.chamber, m.session)
+              : { entityId: null, status: 'review' as const, confidence: null, created: false, rawName: name }
             if (person.created) created()
             edges.push({ type: 'sponsored', from: person, to: bill, role: i === 0 ? 'introducer' : 'co-introducer', start_date: m.introducedDate, attributes: { order: i + 1, session: m.session } })
           }

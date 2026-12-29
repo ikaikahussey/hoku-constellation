@@ -2,7 +2,7 @@
  * Hawaiʻi State Legislature — testimony PDFs.
  *
  * Each measure page links a testimony packet per hearing
- * (`https://www.capitol.hawaii.gov/sessions/session<YYYY>/Testimony/<MEASURE>_TESTIMONY_<COMMITTEE>_<MM-DD-YY>_.PDF`).
+ * (`https://data.capitol.hawaii.gov/sessions/session<YYYY>/Testimony/<MEASURE>_TESTIMONY_<COMMITTEE>_<MM-DD-YY>_.PDF`).
  * The packet is one PDF containing every testifier's submission. We split by the hearing-notice
  * cover conventions ("Testimony of", "Submitted by", "RE:", position words) and emit one
  * `testified_on` edge per testifier with role = support | oppose | comment.
@@ -14,7 +14,7 @@ import { processRecord, emptyResult, resolveRef, type BatchResult, type EdgeInpu
 import { cleanName, canonicalPersonName, normalizeMeasure, looksLikeOrg } from '../normalize'
 import type { ImportOptions, SourcePage } from '../types'
 import { load } from 'cheerio'
-import { cachedMeasureList, siteMeasureUrl, currentSession, SITE_BASE } from './capitol-measures'
+import { cachedMeasureList, siteMeasureUrl, currentSession, DATA_BASE } from './capitol-measures'
 
 export const SOURCE_KEY = 'capitol_testimony'
 
@@ -39,7 +39,7 @@ export function parseTestimonyLinks(html: string): Array<{ url: string; committe
     const href = $(a).attr('href') ?? ''
     if (!/testimony/i.test(href) || !/\.pdf$/i.test(href)) return
     const m = href.match(/TESTIMONY_([A-Z\/\-]+)_(\d{2})-(\d{2})-(\d{2})/i)
-    const url = href.startsWith('http') ? href : `${SITE_BASE}${href.startsWith('/') ? '' : '/'}${href}`
+    const url = href.startsWith('http') ? href : `${DATA_BASE}${href.startsWith('/') ? '' : '/'}${href}`
     out.push({ url, committee: m ? m[1].replace(/-/g, '/') : null, hearingDate: m ? `20${m[4]}-${m[2]}-${m[3]}` : null })
   })
   return out
