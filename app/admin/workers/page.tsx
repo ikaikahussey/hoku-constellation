@@ -7,6 +7,7 @@ import { Badge } from '@/components/ui/Badge'
 import { StatCard } from '@/components/admin/StatCard'
 import { CADENCE_HOURS, isOverdue } from '@/components/admin/cadence'
 import { formatNumber, hoursSince, humanize, timeAgo } from '@/components/admin/format'
+import { appPath } from '@/lib/site'
 
 type Worker = {
   source: string
@@ -104,7 +105,7 @@ export default function WorkerStatusPage() {
 
   const fetchStatus = useCallback(async () => {
     try {
-      const res = await fetch('/api/admin/worker-status', { cache: 'no-store' })
+      const res = await fetch(appPath('/api/admin/worker-status'), { cache: 'no-store' })
       if (!res.ok) { setError(`Request failed: ${res.status}`); return }
       setData((await res.json()) as WorkerStatus)
       setLastChecked(new Date())

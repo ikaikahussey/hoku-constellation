@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/Button'
 import { Badge } from '@/components/ui/Badge'
 import { inputClass } from '@/components/ui/Input'
 import { formatNumber, humanize } from '@/components/admin/format'
+import { appPath } from '@/lib/site'
 
 interface RunTotals { documents: number; edges: number; entitiesCreated: number; nextOffset: number | null; done: boolean; batches: number }
 interface RunState { status: 'idle' | 'running' | 'done' | 'error'; totals?: RunTotals; error?: string }
@@ -75,7 +76,7 @@ export default function AdminImport() {
     try {
       // Batched sources return done=false with nextOffset; loop until done.
       for (;;) {
-        const res = await fetch('/api/admin/import-source', {
+        const res = await fetch(appPath('/api/admin/import-source'), {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(offset === undefined ? { source: key } : { source: key, offset }),
         })
@@ -105,7 +106,7 @@ export default function AdminImport() {
     fd.append('file', file)
     fd.append('source', csvSource)
     try {
-      const res = await fetch('/api/import', { method: 'POST', body: fd })
+      const res = await fetch(appPath('/api/import'), { method: 'POST', body: fd })
       const data = (await res.json().catch(() => ({}))) as Record<string, unknown>
       if (!res.ok) { setCsvStatus('error'); setCsvError(typeof data.error === 'string' ? data.error : `Request failed: ${res.status}`); return }
       setCsvResult(data); setCsvStatus('done')

@@ -4,6 +4,7 @@ import { Header } from '@/components/layout/Header'
 import { Footer } from '@/components/layout/Footer'
 import { buttonClass } from '@/components/ui/Button'
 import { verify } from '@/lib/crypto'
+import { appPath } from '@/lib/site'
 
 export const metadata: Metadata = { title: 'Unsubscribe', robots: { index: false } }
 
@@ -25,7 +26,7 @@ export default async function UnsubscribePage({ searchParams }: Props) {
           <>
             <h1 className="text-3xl font-bold mb-4">Stop this alert?</h1>
             <p className="mb-6">You will stop receiving emails for this one alert rule. Other alerts are not affected.</p>
-            <form method="post" action={`/api/alerts/unsubscribe?r=${encodeURIComponent(r)}&s=${encodeURIComponent(s)}`}>
+            <form method="post" action={appPath(`/api/alerts/unsubscribe?r=${encodeURIComponent(r)}&s=${encodeURIComponent(s)}`)}>
               <button type="submit" className={buttonClass('primary')}>Unsubscribe</button>
             </form>
           </>

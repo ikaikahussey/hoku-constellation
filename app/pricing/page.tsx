@@ -5,6 +5,7 @@ import { PricingTiers, type Tier } from '@/components/pricing/PricingTiers'
 import { buttonClass } from '@/components/ui/Button'
 import { PRICING, formatUsd } from '@/lib/billing/plans'
 import { getSessionUser } from '@/lib/auth'
+import { appPath } from '@/lib/site'
 
 export const metadata: Metadata = {
   title: 'Pricing',
@@ -57,7 +58,7 @@ export default async function PricingPage() {
         <div className="border border-rule p-8 text-center max-w-2xl mx-auto mt-12">
           <h2 className="text-xl font-bold mb-2">Free account</h2>
           <p className="text-muted mb-4">Search the database, see basic profiles, and keep a watchlist of up to 10 items.</p>
-          <a href="/auth/signup" className={buttonClass('secondary')}>Create free account</a>
+          <a href={appPath('/auth/signup')} className={buttonClass('secondary')}>Create free account</a>
         </div>
       </main>
       <Footer />

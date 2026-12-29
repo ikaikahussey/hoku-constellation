@@ -3,6 +3,7 @@ import type { DocumentFacets } from '@/lib/db/queries/documents'
 import { inputClass } from '@/components/ui/Input'
 import { buttonClass } from '@/components/ui/Button'
 import { docTypeLabel, sourceLabel, sourceTitle } from './labels'
+import { appPath } from '@/lib/site'
 
 export interface DocumentQuery {
   q: string
@@ -53,7 +54,7 @@ export function DocumentFilters({ query, facets, lockedDocTypes }: Props) {
   const base = { q: query.q, source: query.source, type: query.type, from: query.from, to: query.to }
   return (
     <div className="space-y-8">
-      <form method="get" action="/documents" className="space-y-3" role="search" aria-label="Search documents">
+      <form method="get" action={appPath('/documents')} className="space-y-3" role="search" aria-label="Search documents">
         {query.source && <input type="hidden" name="source" value={query.source} />}
         {query.type && <input type="hidden" name="type" value={query.type} />}
         <div>

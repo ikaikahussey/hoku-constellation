@@ -7,6 +7,7 @@ import { getAuthClient } from '@/lib/db/browser'
 import { AuthShell, FormError } from '@/components/auth/AuthShell'
 import { Input } from '@/components/ui/Input'
 import { Button } from '@/components/ui/Button'
+import { BASE_PATH } from '@/lib/site'
 
 function safeNext(next: string | null): string {
   return next && next.startsWith('/') && !next.startsWith('//') ? next : '/search'
@@ -37,7 +38,7 @@ function LoginForm() {
 
   async function handleGoogle() {
     setError('')
-    const callbackURL = `${window.location.origin}/auth/callback?next=${encodeURIComponent(next)}`
+    const callbackURL = `${window.location.origin}${BASE_PATH}/auth/callback?next=${encodeURIComponent(next)}`
     const { error } = await safe(() => getAuthClient().signIn.social({ provider: 'google', callbackURL }))
     if (error) setError(error.message ?? 'Google sign-in failed.')
   }

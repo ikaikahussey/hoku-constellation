@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { buttonClass } from '@/components/ui/Button'
 import type { AskResult } from '@/lib/ask'
+import { appPath } from '@/lib/site'
 
 export function AskPanel({ sources, limit }: { sources: Array<{ key: string; name: string }>; limit: number }) {
   const [q, setQ] = useState('')
@@ -13,7 +14,7 @@ export function AskPanel({ sources, limit }: { sources: Array<{ key: string; nam
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
     setBusy(true); setErr(null); setRes(null)
-    const r = await fetch('/api/ask', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ question: q, ...filters }) })
+    const r = await fetch(appPath('/api/ask'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ question: q, ...filters }) })
     const j = await r.json()
     if (!r.ok) setErr(j.error ?? 'Something went wrong')
     else setRes(j)
@@ -39,11 +40,11 @@ export function AskPanel({ sources, limit }: { sources: Array<{ key: string; nam
         <section aria-live="polite" className="space-y-4">
           <h2 className="text-xl font-bold">Answer</h2>
           {res.insufficient && <p className="border border-ink p-3">The records in HOKU Insider do not answer this question{res.answer.length ? '; here is what they do show.' : '.'}</p>}
-          {res.answer.length > 0 && <p className="leading-relaxed">{res.answer.map((s, i) => <span key={i}>{s.text}{s.documentIds.map(d => <sup key={d}><a href={`/documents/${d}`} className="link-quiet"> [{num.get(d)}]</a></sup>)} </span>)}</p>}
+          {res.answer.length > 0 && <p className="leading-relaxed">{res.answer.map((s, i) => <span key={i}>{s.text}{s.documentIds.map(d => <sup key={d}><a href={appPath(`/documents/${d}`)} className="link-quiet"> [{num.get(d)}]</a></sup>)} </span>)}</p>}
           {res.answeredBy === 'facts_only' && <p className="text-xs text-muted">Listed directly from the matching records.</p>}
           {res.sources.length > 0 && (
             <div><h3 className="text-sm font-bold uppercase tracking-wide mb-1">Sources</h3>
-              <ol className="text-sm space-y-1">{res.sources.map(s => <li key={s.id}>[{num.get(s.id)}] <a href={`/documents/${s.id}`}>{s.title ?? s.source}</a> <span className="text-muted">— {s.source.replace(/_/g, ' ')}{s.doc_date ? `, ${s.doc_date}` : ''}</span></li>)}</ol></div>
+              <ol className="text-sm space-y-1">{res.sources.map(s => <li key={s.id}>[{num.get(s.id)}] <a href={appPath(`/documents/${s.id}`)}>{s.title ?? s.source}</a> <span className="text-muted">— {s.source.replace(/_/g, ' ')}{s.doc_date ? `, ${s.doc_date}` : ''}</span></li>)}</ol></div>
           )}
           <p className="text-xs text-muted">{res.remaining} questions left today.</p>
         </section>

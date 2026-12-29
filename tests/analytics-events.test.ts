@@ -41,7 +41,7 @@ describe('analytics events', () => {
   })
   it('provider config: /ingest proxy, DNT, masked replay, excluded routes, reset on sign-out', () => {
     const providers = readFileSync(join(ROOT, 'app/providers.tsx'), 'utf8')
-    expect(providers).toMatch(/api_host:\s*'\/ingest'/)
+    expect(providers).toMatch(/api_host:\s*appPath\('\/ingest'\)/)
     expect(providers).toMatch(/respect_dnt:\s*true/)
     expect(providers).toMatch(/maskAllInputs:\s*true/)
     expect(providers).toMatch(/autocapture:\s*false/)
