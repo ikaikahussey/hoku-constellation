@@ -1,15 +1,16 @@
 /**
- * Team billing on Stripe (E6): seat-based subscriptions (quantity = seats), annual plans by default,
- * invoice billing (net 30) with PO numbers, coupons, prorated seat changes, customer portal, and the
- * webhook that turns Stripe state into team entitlements (app.team.plan / subscription_status).
+ * Team billing (E6) through Easier Pay: seat-based subscriptions (quantity = seats), annual plans by
+ * default, a free trial on card checkout, Hawaiʻi general excise tax on every plan, invoice billing
+ * (net 30) with PO numbers, discounts, prorated seat changes, the customer portal, and the events
+ * that turn a subscription into team entitlements (app.team.plan / subscription_status).
  *
- * Test mode only from code. Live products/prices/coupons are created by the owner from the
- * checklist in docs/PRICING.md.
+ * Amounts come from config/pricing.json. app.team keeps Stripe's customer and subscription ids,
+ * which Easier Pay returns unchanged.
  */
-import type Stripe from 'stripe'
 import type { Db } from '@/lib/db/types'
 import { getRole, getTeam, seatsUsed, type TeamRow } from '@/lib/teams'
-import { PRICING, couponId, planForPrice, priceId, type Interval, type PaidPlan } from './plans'
+import { PRICING, couponFor, isInterval, isPaidPlan, unitAmount, type Interval, type PaidPlan } from './plans'
+import type { EasierPay } from './easier'
 import { SITE_URL } from '@/lib/site'
 
 export class BillingError extends Error { constructor(message: string, public status = 400) { super(message) } }
@@ -18,6 +19,7 @@ const STATUS: Record<string, string> = {
   active: 'active', trialing: 'trialing', past_due: 'past_due', canceled: 'canceled', unpaid: 'canceled',
   incomplete: 'inactive', incomplete_expired: 'inactive', paused: 'inactive',
 }
+const LIVE = ['active', 'trialing', 'past_due']
 
 async function requireBillingAdmin(db: Db, teamId: string, userId: string): Promise<TeamRow> {
   const role = await getRole(db, teamId, userId)
@@ -34,172 +36,190 @@ function validateSeats(plan: PaidPlan, seats: number) {
   if (seats < cfg.minSeats) throw new BillingError(`${cfg.name} starts at ${cfg.minSeats} seats`)
 }
 
-function price(plan: PaidPlan, interval: Interval): string {
-  const id = priceId(plan, interval)
-  if (!id) throw new BillingError(`${PRICING.plans[plan].name} is not available ${interval === 'year' ? 'annually' : 'monthly'} (price not configured)`, 409)
-  return id
+/** What the customer is buying, as printed on the payment page and invoices. */
+function planLine(plan: PaidPlan, interval: Interval, coupon: string | null) {
+  if (!isPaidPlan(plan) || !isInterval(interval)) throw new BillingError('Choose a plan')
+  const cfg = PRICING.plans[plan]
+  const amount = unitAmount(plan, interval, coupon)
+  if (amount === null) throw new BillingError(`${cfg.name} is not available ${interval === 'year' ? 'annually' : 'monthly'}`, 409)
+  const discount = couponFor(coupon)
+  return {
+    description: `HOKU Insider ${cfg.name}${cfg.seatBased ? ', per seat' : ''}${discount ? ` (${discount.name}, ${discount.percentOff}% off)` : ''}`,
+    unitAmountCents: amount, interval, currency: PRICING.currency,
+  }
 }
 
-async function ensureCustomer(stripe: Stripe, db: Db, team: TeamRow, email: string | null, poNumber?: string | null): Promise<string> {
-  const fields = poNumber ? [{ name: 'PO number', value: poNumber.slice(0, 30) }] : undefined
-  if (team.stripe_customer_id) {
-    if (fields) await stripe.customers.update(team.stripe_customer_id, { invoice_settings: { custom_fields: fields } })
-    return team.stripe_customer_id
+function requireCoupon(key: string | null | undefined): string | null {
+  if (key && !couponFor(key)) throw new BillingError('Unknown or unavailable discount')
+  return key || null
+}
+
+function requireNoSubscription(team: TeamRow) {
+  if (team.stripe_subscription_id && LIVE.includes(team.subscription_status)) {
+    throw new BillingError('This team already has a subscription; change seats or plan from billing settings', 409)
   }
-  const c = await stripe.customers.create({
-    name: team.name, email: email ?? undefined, metadata: { team_id: team.id },
-    invoice_settings: fields ? { custom_fields: fields } : undefined,
-  })
-  await db.query(`update app.team set stripe_customer_id = $2 where id = $1`, [team.id, c.id])
-  return c.id
+}
+
+const start = (team: TeamRow, plan: PaidPlan, interval: Interval, seats: number, coupon: string | null) => ({
+  ...planLine(plan, interval, coupon), quantity: seats,
+  tax: { label: PRICING.tax.label, percent: PRICING.tax.percent },
+  reference: `team:${team.id}`,
+  metadata: { team_id: team.id, plan, interval, ...(coupon ? { coupon } : {}) },
+})
+
+/** Free days on a card checkout: once per team, and once per person across the teams they own. */
+export async function trialDaysFor(db: Db, teamId: string, userId: string): Promise<number> {
+  if (!PRICING.trialDays) return 0
+  const used = await db.one(
+    `select 1 from app.team t where t.stripe_subscription_id is not null and (t.id = $1
+       or exists (select 1 from app.team_member m where m.team_id = t.id and m.user_id = $2 and m.role = 'owner' and m.removed_at is null)) limit 1`,
+    [teamId, userId])
+  return used ? 0 : PRICING.trialDays
 }
 
 export interface CheckoutArgs { teamId: string; userId: string; email: string | null; plan: PaidPlan; interval?: Interval; seats: number; coupon?: string | null }
 
-/** Card checkout (Stripe Checkout, subscription mode). Returns the hosted checkout URL. */
-export async function createCheckout(stripe: Stripe, db: Db, a: CheckoutArgs): Promise<{ url: string; id: string }> {
+/** Card checkout. Returns the hosted payment page; the first charge comes when the trial ends. */
+export async function createCheckout(pay: EasierPay, db: Db, a: CheckoutArgs): Promise<{ url: string; id: string }> {
   const team = await requireBillingAdmin(db, a.teamId, a.userId)
   const interval = a.interval ?? PRICING.defaultInterval
+  if (!isPaidPlan(a.plan)) throw new BillingError('Choose a plan')
   validateSeats(a.plan, a.seats)
   if (PRICING.plans[a.plan].custom) throw new BillingError('Organization plans are set up with invoice billing; contact us or use invoice billing', 409)
-  if (team.stripe_subscription_id && ['active', 'trialing', 'past_due'].includes(team.subscription_status)) {
-    throw new BillingError('This team already has a subscription; change seats or plan from billing settings', 409)
-  }
-  const customer = await ensureCustomer(stripe, db, team, a.email)
-  const coupon = a.coupon ? couponId(a.coupon) : null
-  if (a.coupon && !coupon) throw new BillingError('Unknown or unavailable coupon')
-  const metadata = { team_id: team.id, plan: a.plan, coupon: a.coupon ?? '' }
-  const session = await stripe.checkout.sessions.create({
-    mode: 'subscription', customer, client_reference_id: `team:${team.id}`,
-    line_items: [{ price: price(a.plan, interval), quantity: a.seats }],
-    discounts: coupon ? [{ coupon }] : undefined,
-    allow_promotion_codes: coupon ? undefined : true,
-    subscription_data: { metadata },
-    metadata,
-    success_url: `${SITE_URL}/workspace/billing?checkout=success`,
-    cancel_url: `${SITE_URL}/pricing?checkout=cancelled`,
+  requireNoSubscription(team)
+  const request = start(team, a.plan, interval, a.seats, requireCoupon(a.coupon))
+  const trialDays = await trialDaysFor(db, team.id, a.userId)
+  const r = await pay<{ url: string; checkoutId: string }>('subscribe', {
+    ...request, ...(trialDays ? { trialDays } : {}), ...(a.email ? { customerEmail: a.email } : {}),
+    successUrl: `${SITE_URL}/workspace/billing?checkout=success`, cancelUrl: `${SITE_URL}/pricing?checkout=cancelled`,
   })
-  return { url: session.url!, id: session.id }
+  return { url: r.url, id: r.checkoutId }
 }
 
 export interface InvoiceArgs extends Omit<CheckoutArgs, 'email'> { email: string; poNumber?: string | null }
 
-/**
- * Invoice billing (net 30) via Stripe Invoicing: the subscription is created directly with
- * collection_method=send_invoice; the PO number is printed on every invoice as a custom field.
- */
-export async function createInvoiceSubscription(stripe: Stripe, db: Db, a: InvoiceArgs): Promise<{ subscriptionId: string }> {
+/** Invoice billing (net 30): emailed invoices with the PO number printed on each. No trial. */
+export async function createInvoiceSubscription(pay: EasierPay, db: Db, a: InvoiceArgs): Promise<{ subscriptionId: string }> {
   const team = await requireBillingAdmin(db, a.teamId, a.userId)
   const interval = a.interval ?? PRICING.defaultInterval
+  if (!isPaidPlan(a.plan)) throw new BillingError('Choose a plan')
   validateSeats(a.plan, a.seats)
   if (a.plan === 'reader') throw new BillingError('Invoice billing is available on Pro and Organization plans')
-  if (team.stripe_subscription_id && ['active', 'trialing', 'past_due'].includes(team.subscription_status)) throw new BillingError('This team already has a subscription', 409)
-  const customer = await ensureCustomer(stripe, db, team, a.email, a.poNumber)
-  const coupon = a.coupon ? couponId(a.coupon) : null
-  if (a.coupon && !coupon) throw new BillingError('Unknown or unavailable coupon')
-  const sub = await stripe.subscriptions.create({
-    customer, collection_method: 'send_invoice', days_until_due: PRICING.invoice.daysUntilDue,
-    items: [{ price: price(a.plan, interval), quantity: a.seats }],
-    discounts: coupon ? [{ coupon }] : undefined,
-    metadata: { team_id: team.id, plan: a.plan, coupon: a.coupon ?? '', po_number: a.poNumber ?? '' },
+  requireNoSubscription(team)
+  const coupon = requireCoupon(a.coupon)
+  const r = await pay<{ subscriptionId: string; status: string }>('subscribe_invoice', {
+    ...start(team, a.plan, interval, a.seats, coupon), customerEmail: a.email, customerName: team.name,
+    daysUntilDue: PRICING.invoice.daysUntilDue, ...(a.poNumber ? { poNumber: a.poNumber.slice(0, 30) } : {}),
   })
-  await db.query(`update app.team set collection_method = 'send_invoice', po_number = $2 where id = $1`, [team.id, a.poNumber ?? null])
-  await syncTeamFromSubscription(db, sub)
-  return { subscriptionId: sub.id }
+  await db.query(`update app.team set po_number = $2 where id = $1`, [team.id, a.poNumber ?? null])
+  await applySubscription(db, team.id, { id: r.subscriptionId, status: r.status, plan: a.plan, interval, seats: a.seats, coupon, collection: 'send_invoice' })
+  return { subscriptionId: r.subscriptionId }
 }
 
-/** Change seat count; Stripe prorates the difference on the next invoice. */
-export async function changeSeats(stripe: Stripe, db: Db, a: { teamId: string; userId: string; seats: number }): Promise<void> {
+/** Change seat count; the difference is prorated on the next invoice. */
+export async function changeSeats(pay: EasierPay, db: Db, a: { teamId: string; userId: string; seats: number }): Promise<void> {
   const team = await requireBillingAdmin(db, a.teamId, a.userId)
   if (!team.stripe_subscription_id) throw new BillingError('No subscription to change', 409)
   validateSeats(team.plan === 'free' ? 'pro' : team.plan, a.seats)
   const used = await seatsUsed(db, a.teamId)
   if (a.seats < used) throw new BillingError(`${used} seats are in use (members and pending invitations); remove members first`, 409)
-  const sub = await stripe.subscriptions.retrieve(team.stripe_subscription_id)
-  const item = sub.items.data[0]
-  const updated = await stripe.subscriptions.update(sub.id, {
-    items: [{ id: item.id, quantity: a.seats }], proration_behavior: 'create_prorations',
-  })
-  await syncTeamFromSubscription(db, updated)
+  const r = await pay<{ status: string }>('change_subscription', { subscriptionId: team.stripe_subscription_id, quantity: a.seats })
+  await applySubscription(db, team.id, { id: team.stripe_subscription_id, status: r.status, seats: a.seats })
 }
 
-/** Switch plan or interval (upgrade/downgrade), prorated. */
-export async function changePlan(stripe: Stripe, db: Db, a: { teamId: string; userId: string; plan: PaidPlan; interval: Interval }): Promise<void> {
+/** Switch plan or interval (upgrade/downgrade), prorated. The team keeps its discount. */
+export async function changePlan(pay: EasierPay, db: Db, a: { teamId: string; userId: string; plan: PaidPlan; interval: Interval }): Promise<void> {
   const team = await requireBillingAdmin(db, a.teamId, a.userId)
   if (!team.stripe_subscription_id) throw new BillingError('No subscription to change', 409)
-  validateSeats(a.plan, a.plan === 'reader' ? 1 : Math.max(team.seat_count, PRICING.plans[a.plan].minSeats))
+  if (!isPaidPlan(a.plan)) throw new BillingError('Choose a plan')
+  const seats = a.plan === 'reader' ? 1 : Math.max(team.seat_count, PRICING.plans[a.plan].minSeats)
+  validateSeats(a.plan, seats)
   if (a.plan === 'reader' && (await seatsUsed(db, a.teamId)) > 1) throw new BillingError('Reader is single-seat; remove other members first', 409)
-  const sub = await stripe.subscriptions.retrieve(team.stripe_subscription_id)
-  const updated = await stripe.subscriptions.update(sub.id, {
-    items: [{ id: sub.items.data[0].id, price: price(a.plan, a.interval), quantity: a.plan === 'reader' ? 1 : Math.max(team.seat_count, PRICING.plans[a.plan].minSeats) }],
-    proration_behavior: 'create_prorations', metadata: { ...sub.metadata, plan: a.plan },
+  const r = await pay<{ status: string }>('change_subscription', {
+    subscriptionId: team.stripe_subscription_id, ...planLine(a.plan, a.interval, team.coupon_code), quantity: seats,
+    metadata: { plan: a.plan, interval: a.interval },
   })
-  await syncTeamFromSubscription(db, updated)
+  await applySubscription(db, team.id, { id: team.stripe_subscription_id, status: r.status, plan: a.plan, interval: a.interval, seats })
 }
 
-export async function cancelAtPeriodEnd(stripe: Stripe, db: Db, a: { teamId: string; userId: string }): Promise<void> {
+export async function cancelAtPeriodEnd(pay: EasierPay, db: Db, a: { teamId: string; userId: string }): Promise<void> {
   const team = await requireBillingAdmin(db, a.teamId, a.userId)
   if (!team.stripe_subscription_id) throw new BillingError('No subscription to cancel', 409)
-  await stripe.subscriptions.update(team.stripe_subscription_id, { cancel_at_period_end: true })
+  await pay('cancel_subscription', { subscriptionId: team.stripe_subscription_id })
 }
 
-export async function createPortalSession(stripe: Stripe, db: Db, a: { teamId: string; userId: string }): Promise<string> {
+export async function createPortalSession(pay: EasierPay, db: Db, a: { teamId: string; userId: string }): Promise<string> {
   const team = await requireBillingAdmin(db, a.teamId, a.userId)
-  if (!team.stripe_customer_id) throw new BillingError('No billing account yet', 409)
-  const s = await stripe.billingPortal.sessions.create({ customer: team.stripe_customer_id, return_url: `${SITE_URL}/workspace/billing` })
-  return s.url
+  if (!team.stripe_subscription_id) throw new BillingError('No billing account yet', 409)
+  return (await pay<{ url: string }>('portal', { subscriptionId: team.stripe_subscription_id, returnUrl: `${SITE_URL}/workspace/billing` })).url
 }
 
-// ------------------------------------------------------------------------------------------------ webhook
+// ------------------------------------------------------------------------------------------------ events
 
-/** Write a subscription's plan, status, seats, and interval onto its team. Returns the team id. */
-export async function syncTeamFromSubscription(db: Db, sub: Stripe.Subscription): Promise<string | null> {
-  const item = sub.items?.data?.[0]
-  const mapped = planForPrice(item?.price?.id)
-  const teamId = sub.metadata?.team_id
-    ?? (await db.one<{ id: string }>(`select id from app.team where stripe_subscription_id = $1 or stripe_customer_id = $2`, [sub.id, typeof sub.customer === 'string' ? sub.customer : sub.customer?.id]))?.id
-  if (!teamId) return null
-  const status = STATUS[sub.status] ?? 'inactive'
-  const couponKey = sub.metadata?.coupon || null
-  await db.query(
+interface SubscriptionState {
+  id: string; status: string; plan?: PaidPlan | null; interval?: Interval | null; seats?: number | null
+  coupon?: string | null; collection?: string | null; customer?: string | null
+}
+
+/**
+ * Write a subscription onto its team. Events can arrive late or out of order, so a canceled
+ * subscription stays canceled, and one that is not the team's own never replaces a live one.
+ */
+async function applySubscription(db: Db, teamId: string, s: SubscriptionState): Promise<boolean> {
+  const r = await db.query(
     `update app.team set
        plan = coalesce($2, plan), subscription_status = $3, seat_count = greatest(1, coalesce($4, seat_count)),
-       billing_interval = coalesce($5, billing_interval), collection_method = $6,
+       billing_interval = coalesce($5, billing_interval), collection_method = coalesce($6, collection_method),
        stripe_subscription_id = $7, stripe_customer_id = coalesce($8, stripe_customer_id),
-       coupon_code = coalesce(nullif($9, ''), coupon_code),
-       is_design_partner = is_design_partner or coalesce($9 = 'design_partner', false)
-     where id = $1`,
-    [teamId, mapped?.plan ?? null, status, item?.quantity ?? null, mapped?.interval ?? null, sub.collection_method ?? 'charge_automatically',
-      sub.id, typeof sub.customer === 'string' ? sub.customer : sub.customer?.id ?? null, couponKey])
-  return teamId
+       coupon_code = case when stripe_subscription_id is distinct from $7 then $9 else coalesce($9, coupon_code) end
+     where id = $1 and case when stripe_subscription_id = $7
+       then subscription_status <> 'canceled' or $3 = 'canceled'
+       else stripe_subscription_id is null or ($3 <> 'canceled' and not subscription_status = any($10::text[])) end`,
+    [teamId, s.plan ?? null, STATUS[s.status] ?? 'inactive', s.seats ?? null, s.interval ?? null, s.collection ?? null, s.id, s.customer ?? null, s.coupon ?? null, LIVE])
+  return r.rowCount > 0
 }
 
-export interface WebhookOutcome { handled: boolean; teamId?: string | null; event: string }
+/** The parts of Stripe's objects that billing reads. */
+interface StripeObject {
+  id: string; object?: string; status?: string; customer?: string | { id: string } | null; metadata?: Record<string, string> | null
+  collection_method?: string; amount_total?: number | null; currency?: string | null
+  items?: { data?: Array<{ quantity?: number }> }
+  parent?: { subscription_details?: { subscription?: string | { id: string } | null } | null } | null
+}
+export interface StripeEvent { type: string; data: { object: StripeObject } }
 
-/** Team-level Stripe events. Legacy individual subscriptions are handled by the caller. */
-export async function handleTeamBillingEvent(stripe: Stripe, db: Db, event: Stripe.Event): Promise<WebhookOutcome> {
+export interface EventOutcome { handled: boolean; teamId: string | null; event: string }
+
+const idOf = (v: string | { id: string } | null | undefined) => (typeof v === 'string' ? v : v?.id ?? null)
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
+
+export async function handleBillingEvent(db: Db, event: StripeEvent): Promise<EventOutcome> {
+  const o = event.data.object
+  const meta = o.metadata ?? {}
+  const teamId = UUID.test(meta.team_id ?? '') ? meta.team_id : null
   switch (event.type) {
-    case 'checkout.session.completed': {
-      const s = event.data.object as Stripe.Checkout.Session
-      if (!s.client_reference_id?.startsWith('team:') || !s.subscription) return { handled: false, event: event.type }
-      const sub = await stripe.subscriptions.retrieve(typeof s.subscription === 'string' ? s.subscription : s.subscription.id)
-      return { handled: true, teamId: await syncTeamFromSubscription(db, sub), event: event.type }
-    }
     case 'customer.subscription.created':
     case 'customer.subscription.updated':
     case 'customer.subscription.deleted': {
-      const sub = event.data.object as Stripe.Subscription
-      if (!sub.metadata?.team_id && !(await db.one(`select 1 from app.team where stripe_subscription_id = $1`, [sub.id]))) return { handled: false, event: event.type }
-      if (event.type === 'customer.subscription.deleted') sub.status = 'canceled'
-      return { handled: true, teamId: await syncTeamFromSubscription(db, sub), event: event.type }
+      if (!teamId) return { handled: false, teamId: null, event: event.type }
+      const applied = await applySubscription(db, teamId, {
+        id: o.id, status: event.type === 'customer.subscription.deleted' ? 'canceled' : o.status ?? '',
+        plan: isPaidPlan(meta.plan) ? meta.plan : null, interval: isInterval(meta.interval) ? meta.interval : null,
+        seats: o.items?.data?.[0]?.quantity ?? null, coupon: meta.coupon || null, collection: o.collection_method ?? null, customer: idOf(o.customer),
+      })
+      if (!applied) console.warn(`[billing] ${event.type} for ${o.id} left team ${teamId} unchanged`)
+      return { handled: applied, teamId, event: event.type }
     }
     case 'invoice.payment_failed': {
-      const inv = event.data.object as Stripe.Invoice
-      const customer = typeof inv.customer === 'string' ? inv.customer : inv.customer?.id
-      const r = await db.query(`update app.team set subscription_status = 'past_due' where stripe_customer_id = $1 and subscription_status = 'active'`, [customer])
-      return { handled: r.rowCount > 0, event: event.type }
+      const team = await db.one<{ id: string }>(
+        `update app.team set subscription_status = 'past_due' where stripe_subscription_id = $1 and subscription_status in ('active', 'trialing') returning id`,
+        [idOf(o.parent?.subscription_details?.subscription)])
+      return { handled: !!team, teamId: team?.id ?? null, event: event.type }
     }
+    // The subscription's own event sets the plan; the route records the completed checkout.
+    case 'checkout.session.completed':
+      return { handled: !!teamId, teamId, event: event.type }
     default:
-      return { handled: false, event: event.type }
+      return { handled: false, teamId: null, event: event.type }
   }
 }

@@ -13,7 +13,7 @@ async function setPartner(fd: FormData) {
   const user = await getCurrentUser()
   if (!user?.isStaff) return
   const on = fd.get('on') === '1'
-  await (await getServiceDb()).query(`update app.team set is_design_partner = $2, coupon_code = case when $2 then 'design_partner' else coupon_code end where id = $1`, [String(fd.get('team_id')), on])
+  await (await getServiceDb()).query(`update app.team set is_design_partner = $2 where id = $1`, [String(fd.get('team_id')), on])
   revalidatePath('/admin/partners')
 }
 

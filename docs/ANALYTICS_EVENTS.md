@@ -14,7 +14,7 @@ checks that this document lists every event and that no event name is hard-coded
   recording is stopped on `/admin/*`, `/auth/*`, and `/account`.
 - `identify(user_id, { subscription_tier, is_staff, signup_date })` on sign-in; `posthog.reset()` on
   sign-out. `sanitizeIdentifyProperties` drops email/name/phone keys if ever passed.
-- Server events (Stripe webhook) use `posthog-node` through `lib/analytics-server.ts` with the same
+- Server events (payment webhook) use `posthog-node` through `lib/analytics-server.ts` with the same
   distinct id (Neon Auth user id) and flush immediately.
 - Speed Insights (`@vercel/speed-insights`) is mounted alongside; it carries no user identity.
 
@@ -36,8 +36,8 @@ checks that this document lists every event and that no event name is hard-coded
 | `paywall_shown` | `components/layout/PaywallGate.tsx` when access is denied | `location` (e.g. `person_money`, `org_money`, `bill_testimony`) |
 | `pricing_viewed` | `components/pricing/PricingTiers.tsx` on mount | — |
 | `checkout_started` | pricing CTA click | `tier`, `interval?` (`monthly` or `yearly`) |
-| `checkout_completed` | server, Stripe `checkout.session.completed` | `tier`, `amount`, `currency?` |
-| `subscription_cancelled` | server, Stripe `customer.subscription.deleted` | `previous_tier?` |
+| `checkout_completed` | server, Easier Pay `checkout.session.completed` | `tier`, `amount`, `currency?` |
+| `subscription_cancelled` | server, Easier Pay `customer.subscription.deleted` | `previous_tier?` |
 | `editorial_map_viewed` | editorial map page | — |
 | `export_clicked` | CSV/API export buttons | `format?`, `location?` |
 | `question_asked` | Ask HOKU Insider answered (server) | `question_length`, `result_count`, `answered` — never the question text |

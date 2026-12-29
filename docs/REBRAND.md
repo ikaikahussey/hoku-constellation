@@ -48,15 +48,11 @@ if the owner holds a web/embedding license and wants exact Helvetica letterforms
 
 ## Operator checklist (outside the repo)
 
-### Stripe
-- [ ] Rename products: "Hoku Constellation Individual/Professional" → "HOKU Insider Individual" /
-      "HOKU Insider Professional". Prices and price IDs are unchanged; env `STRIPE_PRICE_*` stays.
-- [ ] Update the statement descriptor to `HOKU INSIDER` (max 22 chars) and the shortened descriptor.
-- [ ] Customer portal: business name "HOKU Insider", upload the black-on-white logo (`public/icon.svg`
-      exported to PNG), set brand color `#000000`, accent `#CC0000`.
-- [ ] Checkout branding: same logo/colors; confirm the success URL points at `NEXT_PUBLIC_SITE_URL`.
+### Stripe (the account Easier Pay charges on)
+- [ ] Set the statement descriptor to `HOKU INSIDER` (max 22 chars) and the shortened descriptor.
+- [ ] Branding: business name "HOKU Insider", the black-on-white logo (`public/icon.svg` exported to PNG),
+      brand color `#000000`, accent `#CC0000`. It shows on the payment page, invoices and customer portal.
 - [ ] Email templates (receipts, failed payment): name and logo.
-- [ ] Verify the webhook endpoint still points at `/api/webhook/stripe` on the production domain.
 
 ### Vercel
 - [ ] Project display name and OG preview; `NEXT_PUBLIC_SITE_URL` set in all environments.

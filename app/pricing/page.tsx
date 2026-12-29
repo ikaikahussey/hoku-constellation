@@ -3,7 +3,7 @@ import { Header } from '@/components/layout/Header'
 import { Footer } from '@/components/layout/Footer'
 import { PricingTiers, type Tier } from '@/components/pricing/PricingTiers'
 import { buttonClass } from '@/components/ui/Button'
-import { PRICING, formatUsd } from '@/lib/billing/plans'
+import { PRICING, TAX_TEXT, formatUsd } from '@/lib/billing/plans'
 import { getSessionUser } from '@/lib/auth'
 import { appPath } from '@/lib/site'
 
@@ -43,6 +43,10 @@ export default async function PricingPage() {
         </div>
 
         <PricingTiers tiers={tiers} defaultInterval={PRICING.defaultInterval === 'year' ? 'yearly' : 'monthly'} />
+        <p className="mt-6 text-sm text-muted text-center">
+          {PRICING.trialDays > 0 && `Card plans start with a ${PRICING.trialDays}-day free trial; your card is charged when it ends unless you cancel first. `}
+          Prices do not include tax. {TAX_TEXT} is added to every plan.
+        </p>
 
         <div className="grid md:grid-cols-2 gap-6 mt-16">
           <div className="border border-rule p-6">

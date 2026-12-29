@@ -21,7 +21,7 @@ import { sendEmail } from '@/lib/email/resend'
 import { SITE_URL } from '@/lib/site'
 import { EVENTS } from '@/lib/analytics-events'
 import { captureServerEvent } from '@/lib/analytics-server'
-import { getStripe } from '@/lib/stripe/client'
+import { easierPay } from '@/lib/billing/easier'
 import { cancelAtPeriodEnd, changePlan, changeSeats, createCheckout, createInvoiceSubscription, createPortalSession } from '@/lib/billing'
 import type { Interval, PaidPlan } from '@/lib/billing/plans'
 
@@ -372,7 +372,7 @@ export async function checkoutAction(_: ActionState, fd: FormData): Promise<Acti
   const ws = await requireWorkspace()
   let url: string
   try {
-    const r = await createCheckout(getStripe(), ws.db, {
+    const r = await createCheckout(easierPay, ws.db, {
       teamId: ws.team.id, userId: ws.user.id, email: ws.user.email, plan: str(fd, 'plan') as PaidPlan,
       interval: (str(fd, 'interval') || 'year') as Interval, seats: Number(str(fd, 'seats') || 1), coupon: str(fd, 'coupon') || null,
     })
@@ -386,7 +386,7 @@ export async function checkoutAction(_: ActionState, fd: FormData): Promise<Acti
 
 export async function invoiceAction(_: ActionState, fd: FormData): Promise<ActionState> {
   return run(async ws => {
-    await createInvoiceSubscription(getStripe(), ws.db, {
+    await createInvoiceSubscription(easierPay, ws.db, {
       teamId: ws.team.id, userId: ws.user.id, email: str(fd, 'billing_email') || ws.user.email, plan: str(fd, 'plan') as PaidPlan,
       interval: (str(fd, 'interval') || 'year') as Interval, seats: Number(str(fd, 'seats') || 1), coupon: str(fd, 'coupon') || null, poNumber: str(fd, 'po_number') || null,
     })
@@ -395,19 +395,19 @@ export async function invoiceAction(_: ActionState, fd: FormData): Promise<Actio
 }
 
 export async function seatsAction(_: ActionState, fd: FormData): Promise<ActionState> {
-  return run(async ws => { await changeSeats(getStripe(), ws.db, { teamId: ws.team.id, userId: ws.user.id, seats: Number(str(fd, 'seats')) }); return 'Seats updated; the change is prorated.' }, ['/workspace/billing', '/workspace/team'])
+  return run(async ws => { await changeSeats(easierPay, ws.db, { teamId: ws.team.id, userId: ws.user.id, seats: Number(str(fd, 'seats')) }); return 'Seats updated; the change is prorated.' }, ['/workspace/billing', '/workspace/team'])
 }
 
 export async function planAction(_: ActionState, fd: FormData): Promise<ActionState> {
-  return run(async ws => { await changePlan(getStripe(), ws.db, { teamId: ws.team.id, userId: ws.user.id, plan: str(fd, 'plan') as PaidPlan, interval: (str(fd, 'interval') || 'year') as Interval }); return 'Plan changed.' }, ['/workspace/billing', '/workspace'])
+  return run(async ws => { await changePlan(easierPay, ws.db, { teamId: ws.team.id, userId: ws.user.id, plan: str(fd, 'plan') as PaidPlan, interval: (str(fd, 'interval') || 'year') as Interval }); return 'Plan changed.' }, ['/workspace/billing', '/workspace'])
 }
 
 export async function cancelAction(): Promise<ActionState> {
-  return run(async ws => { await cancelAtPeriodEnd(getStripe(), ws.db, { teamId: ws.team.id, userId: ws.user.id }); return 'Your plan will end at the close of the current billing period.' }, ['/workspace/billing'])
+  return run(async ws => { await cancelAtPeriodEnd(easierPay, ws.db, { teamId: ws.team.id, userId: ws.user.id }); return 'Your plan will end at the close of the current billing period.' }, ['/workspace/billing'])
 }
 
 export async function portalAction() {
   const ws = await requireWorkspace()
-  const url = await createPortalSession(getStripe(), ws.db, { teamId: ws.team.id, userId: ws.user.id })
+  const url = await createPortalSession(easierPay, ws.db, { teamId: ws.team.id, userId: ws.user.id })
   redirect(url)
 }

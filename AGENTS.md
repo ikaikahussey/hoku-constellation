@@ -25,4 +25,4 @@ Next.js code and heed deprecation notices.
   entitlement checks; RLS enforces the same rules. Access decisions use `app.entitlements()` /
   `lib/entitlements.ts`, never `user_account.subscription_tier`.
 - Colors for email/PDF/DOCX come from `lib/brand-tokens.ts` (tested against `app/globals.css`).
-- Live Stripe objects are created only by the owner (`docs/PRICING.md`).
+- Payments go through Easier Pay. Prices, trial, tax and discounts are set only in `config/pricing.json`; live payments are turned on only by the owner (`docs/PRICING.md`).

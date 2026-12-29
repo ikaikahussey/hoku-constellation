@@ -184,7 +184,7 @@ export async function renameTeam(db: Db, actorUserId: string, teamId: string, na
   await db.query(`update app.team set name = $2 where id = $1`, [teamId, clean])
 }
 
-/** Seat-count change requested by an owner/admin; Stripe quantity is updated by lib/billing.ts. */
+/** Seat-count change requested by an owner/admin; the subscription quantity is updated by lib/billing. */
 export async function assertSeatChangeAllowed(db: Db, actorUserId: string, teamId: string, seats: number): Promise<void> {
   await requireRole(db, teamId, actorUserId, ['owner', 'admin'])
   if (!Number.isInteger(seats) || seats < 1) throw new TeamError('Seat count must be a positive integer')

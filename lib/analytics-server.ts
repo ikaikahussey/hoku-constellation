@@ -1,6 +1,6 @@
 /**
  * Server-side PostHog capture (posthog-node). Kept out of lib/analytics-events.ts so client bundles
- * never import Node-only code. Used by the Stripe webhook and cron routes.
+ * never import Node-only code. Used by the payment webhook and cron routes.
  */
 import 'server-only'
 import type { EventName, EventProperties } from './analytics-events'
@@ -16,7 +16,7 @@ async function getServerClient() {
   return serverClient
 }
 
-/** Server-side event (Stripe webhook, cron). Flushes immediately so serverless functions do not drop events. */
+/** Server-side event (payment webhook, cron). Flushes immediately so serverless functions do not drop events. */
 export async function captureServerEvent<E extends EventName>(distinctId: string, event: E, properties: EventProperties[E]): Promise<void> {
   const client = await getServerClient()
   if (!client) return
