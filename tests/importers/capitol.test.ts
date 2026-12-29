@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { createTestDb, type TestDb } from '../helpers/pglite'
 import * as measures from '@/lib/import/sources/capitol-measures'
 import * as testimony from '@/lib/import/sources/capitol-testimony'
-import { memberNames } from '@/lib/import/sources/capitol-roster'
+import { memberNames, resolveMember, rosterSurnames } from '@/lib/import/sources/capitol-roster'
 import { _setRobotsForTests } from '@/lib/import/http'
 import { runTwice, edgesFor } from './_harness'
 
@@ -39,6 +39,17 @@ describe('capitol_measures parser', () => {
     expect(memberNames('SAYAMA', 'H', '2027')).toEqual([])
     expect(memberNames('SAYAMA', 'S', '2027')).toEqual(['Jackson Sayama'])
     expect(memberNames('constructor', 'H', '2027')).toEqual([])
+  })
+  it('credits a bill only to members of the Legislature that considered it', () => {
+    expect(memberNames('BELATTI', 'H', '2026')).toContain('Della Belatti')
+    expect(memberNames('BELATTI', 'H', '2027')).toEqual([])
+    expect(memberNames('AIU', 'H', '2026')).toEqual([]) // took office for 2027
+    expect(memberNames('RHOADS', 'S', '2026')).toEqual(['Karl Rhoads'])
+    expect(memberNames('RHOADS', 'S', '2027')).toEqual([])
+    for (const s of ['2024', '2029', '']) expect(memberNames('NAKAMURA', 'H', s)).toEqual([])
+    // Full chambers; 2025–2026 has one extra per chamber because of a mid-term appointment in each.
+    expect([rosterSurnames('H', '2027').length, rosterSurnames('S', '2027').length]).toEqual([51, 25])
+    expect([rosterSurnames('H', '2026').length, rosterSurnames('S', '2026').length]).toEqual([52, 26])
   })
 })
 
@@ -96,6 +107,10 @@ describe('capitol_measures importer', () => {
     expect(edges.find(e => e.from_name_raw === 'WAKAI')).toMatchObject({ role: 'introducer', match_status: 'matched', from_id: wakai!.id })
     expect(edges.find(e => e.from_name_raw === 'LEE, C.')).toMatchObject({ role: 'co-introducer', match_status: 'matched' })
     expect(edges.find(e => e.from_name_raw === 'Nishihara')).toMatchObject({ match_status: 'review', from_id: null })
+  })
+  it('sends a donor who shares a member’s name to review instead of linking or duplicating', async () => {
+    await db.query(`insert into entity (kind, name, aliases, attributes) values ('person', 'Daisy Hartsfield', '{}', '{"slug":"daisy-hartsfield","entity_types":["person","donor"]}')`)
+    expect(await resolveMember(db, 'HARTSFIELD', 'H', '2027')).toMatchObject({ entityId: null, status: 'review', created: false })
   })
   it('re-import with changed status updates the bill without duplicating', async () => {
     const m = measures.parseMeasurePage(fx('capitol-measure.html'), '2026', 'https://x/SB1234')!
