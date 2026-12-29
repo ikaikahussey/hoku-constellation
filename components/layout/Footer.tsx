@@ -42,6 +42,7 @@ export function Footer() {
               <li><a href="https://hoku.fm" target="_blank" rel="noopener noreferrer">Hoku.fm</a></li>
               <li><Link href="/pricing">Subscribe</Link></li>
               <li><Link href="/coverage">Coverage</Link></li>
+              <li><Link href="/principles">Data principles</Link></li>
               <li><Link href="/methodology">Methodology</Link></li>
               <li><Link href="/accuracy">Accuracy</Link></li>
               <li><Link href="/privacy">Privacy</Link></li>

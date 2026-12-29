@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { PRINCIPLES } from '../../lib/principles'
 
 test.describe('smoke', () => {
   test('home renders the HOKU Insider wordmark and primary navigation', async ({ page }) => {
@@ -105,6 +106,13 @@ test.describe('smoke', () => {
     await expect(page.getByText('PostHog', { exact: true }).first()).toBeVisible()
     const missing = await page.goto('/person/no-such-person-xyz')
     expect(missing?.status()).toBe(404)
+  })
+  test('data principles are linked from the footer and listed in order', async ({ page }) => {
+    await page.goto('/pricing')
+    await page.getByRole('contentinfo').getByRole('link', { name: 'Data principles' }).click()
+    await expect(page).toHaveURL(/\/principles$/)
+    await expect(page.getByRole('main').getByRole('heading', { level: 2 })).toHaveText(PRINCIPLES.map((p, i) => `${i + 1}. ${p.title}`))
+    for (const p of PRINCIPLES) await expect(page.locator(`#${p.id}`)).toContainText(p.body)
   })
   test('protected routes redirect anonymous visitors to login', async ({ page }) => {
     await page.goto('/account')

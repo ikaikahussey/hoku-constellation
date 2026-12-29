@@ -21,6 +21,7 @@ Each item names the source file so counsel's edits can be applied directly.
 - **Draft public pages for counsel review:**
   - `/accuracy` (`app/accuracy/page.tsx`)
   - `/methodology` (`app/methodology/page.tsx`)
+  - `/principles` (`app/principles/page.tsx`, wording in `lib/principles.ts`)
   - `/terms` (`app/terms/page.tsx`)
   - `/privacy` (`app/privacy/page.tsx`)
 
