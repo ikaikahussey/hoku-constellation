@@ -20,6 +20,7 @@ export function Footer() {
             <h3 className="text-xs font-bold uppercase tracking-wide mb-3">Product</h3>
             <ul className="space-y-2 text-sm">
               <li><Link href="/search">Search</Link></li>
+              <li><Link href="/topics">Topics</Link></li>
               <li><Link href="/explore">Explore</Link></li>
               <li><Link href="/documents">Documents</Link></li>
               <li><Link href="/pricing">Pricing</Link></li>

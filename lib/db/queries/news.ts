@@ -21,6 +21,8 @@ export interface ListNewsOptions {
   outlet?: string
   /** Only articles tagged with this entity. */
   entityId?: string
+  /** listNewsStories only: stories containing at least one of these articles. */
+  articleIds?: string[]
   limit?: number
   offset?: number
 }
@@ -118,6 +120,7 @@ export async function listNewsStories(db: Db, opts: ListNewsOptions = {}): Promi
     params.push(opts.entityId)
     filters.push(`exists (select 1 from edge t where t.document_id = d.id and t.type = 'mentioned_in' and t.match_status = 'matched' and t.from_id = $${params.length})`)
   }
+  if (opts.articleIds) { params.push(opts.articleIds); filters.push(`d.id = any($${params.length}::uuid[])`) }
   const match = filters.length
     ? `and exists (select 1 from document d where d.id = any(u.docs) and ${filters.join(' and ')})` : ''
   const units = `
