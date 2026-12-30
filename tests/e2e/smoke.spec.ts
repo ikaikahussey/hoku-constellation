@@ -5,7 +5,7 @@ test.describe('smoke', () => {
     await page.goto('/')
     await expect(page).toHaveTitle(/HOKU Insider/)
     await expect(page.getByRole('banner').getByRole('link', { name: /HOKU Insider home/i })).toBeVisible()
-    for (const name of ['Search', 'Explore', 'Pricing']) await expect(page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name })).toBeVisible()
+    for (const name of ['Search', 'Topics', 'Explore', 'Pricing']) await expect(page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name })).toBeVisible()
     await expect(page.locator('body')).not.toContainText(/Constellation/)
   })
   test('search finds a seeded person and the profile renders public sections', async ({ page }) => {
@@ -31,6 +31,19 @@ test.describe('smoke', () => {
     await expect(page).toHaveURL(/\/explore\/candidates-officeholders$/)
     await expect(page.getByRole('heading', { level: 1 })).toContainText('Candidates & officeholders')
     await expect(page.getByRole('link', { name: /Josh Green/ })).toBeVisible()
+  })
+  test('topic pages list the bills and introducers on a subject', async ({ page }) => {
+    await page.goto('/topics')
+    await page.getByRole('link', { name: 'Energy and utilities' }).click()
+    await expect(page).toHaveURL(/\/topics\/energy$/)
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('Energy and utilities')
+    await expect(page.getByTestId('topic-bill')).toHaveCount(1)
+    await expect(page.getByRole('link', { name: 'SB1234' })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Josh Green' })).toBeVisible()
+    await page.getByRole('link', { name: 'Became law (0)' }).click()
+    await expect(page).toHaveURL(/\/topics\/energy\?show=law$/)
+    await expect(page.getByTestId('topic-bill')).toHaveCount(0)
+    expect((await page.goto('/topics/no-such-topic'))?.status()).toBe(404)
   })
   test('explore lists every person and organization with multi-select tag filters', async ({ page }) => {
     await page.goto('/explore')

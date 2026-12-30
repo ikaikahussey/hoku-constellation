@@ -7,6 +7,7 @@ import { buttonClass } from '@/components/ui/Button'
 
 const navLinks = [
   { href: '/search', label: 'Search' },
+  { href: '/topics', label: 'Topics' },
   { href: '/explore', label: 'Explore' },
   { href: '/documents', label: 'Documents' },
   { href: '/news', label: 'News' },
