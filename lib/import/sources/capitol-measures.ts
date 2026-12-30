@@ -17,7 +17,7 @@ import type { Db } from '@/lib/db/types'
 import { fetchText } from '../http'
 import { processRecord, emptyResult, resolveRef, type BatchResult, type EdgeInput } from '../pipeline'
 import { cleanName, toIsoDate, normalizeMeasure } from '../normalize'
-import { resolveMember } from './capitol-roster'
+import { relinkIntroducers, resolveMember } from './capitol-roster'
 import type { ImportOptions, SourcePage } from '../types'
 import { load } from 'cheerio'
 
@@ -138,6 +138,11 @@ export async function importBatch(db: Db, offset: number, batchSize: number, opt
   const params = opts.params ?? {}
   let session = params.session ?? currentSession()
   const result = emptyResult(offset)
+
+  if (offset === 0) {
+    const linked = await relinkIntroducers(db, SOURCE_KEY)
+    if (linked) log(`linked ${linked} introducers that were in review`)
+  }
 
   let page: SourcePage<MeasureParsed>
   if (opts.pageSource) {

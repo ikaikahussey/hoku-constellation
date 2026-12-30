@@ -47,9 +47,9 @@ describe('capitol_measures parser', () => {
     expect(memberNames('RHOADS', 'S', '2026')).toEqual(['Karl Rhoads'])
     expect(memberNames('RHOADS', 'S', '2027')).toEqual([])
     for (const s of ['2024', '2029', '']) expect(memberNames('NAKAMURA', 'H', s)).toEqual([])
-    // Full chambers; 2025–2026 has one extra per chamber because of a mid-term appointment in each.
+    // Full chambers; 2025–2026 has extras from mid-term appointments: House 2 extra, Senate 1.
     expect([rosterSurnames('H', '2027').length, rosterSurnames('S', '2027').length]).toEqual([51, 25])
-    expect([rosterSurnames('H', '2026').length, rosterSurnames('S', '2026').length]).toEqual([52, 26])
+    expect([rosterSurnames('H', '2026').length, rosterSurnames('S', '2026').length]).toEqual([53, 26])
   })
 })
 
@@ -111,6 +111,28 @@ describe('capitol_measures importer', () => {
   it('sends a donor who shares a member’s name to review instead of linking or duplicating', async () => {
     await db.query(`insert into entity (kind, name, aliases, attributes) values ('person', 'Daisy Hartsfield', '{}', '{"slug":"daisy-hartsfield","entity_types":["person","donor"]}')`)
     expect(await resolveMember(db, 'HARTSFIELD', 'H', '2027')).toMatchObject({ entityId: null, status: 'review', created: false })
+  })
+  it('links a member who is so far only a registered candidate, ahead of a same-named donor', async () => {
+    await db.query(`insert into entity (kind, name, aliases, attributes) values
+      ('person', 'Mae Patricia La Chica', '{}', '{"slug":"mae-patricia-la-chica","entity_types":["person","candidate"]}'),
+      ('person', 'Trish La Chica', '{}', '{"slug":"trish-la-chica","entity_types":["person","donor"]}')`)
+    const id = (await db.one<{ id: string }>(`select id from entity where name = 'Mae Patricia La Chica'`))!.id
+    expect(await resolveMember(db, 'LA CHICA', 'H', '2027')).toMatchObject({ entityId: id, status: 'matched' })
+    expect(memberNames('GEDEON', 'H', '2026')).toEqual(['Joe Gedeon'])
+    expect(memberNames('GEDEON', 'H', '2027')).toEqual([])
+  })
+  it('completes stored bills once a member becomes known, and leaves unknown surnames alone', async () => {
+    const d = await createTestDb()
+    const run = (records: measures.MeasureParsed[]) => measures.importBatch(d, 0, 10, { pageSource: async () => ({ records, done: true }) as never, log: () => {} })
+    await d.query(`insert into entity (kind, name, aliases, attributes) values ('person', 'Daisy Hartsfield', '{}', '{"slug":"daisy-hartsfield","entity_types":["person","donor"]}')`)
+    const m = { ...measures.parseMeasurePage(fx('capitol-measure.html'), '2026', 'x')!, measure: 'HB9', measureType: 'HB', chamber: 'H' as const, introducers: ['HARTSFIELD', 'NOBODY'] }
+    await run([m])
+    const status = async () => Object.fromEntries((await d.many<{ r: string; s: string; f: string | null }>(`select from_name_raw r, match_status s, from_id f from edge`)).map(e => [e.r, [e.s, !!e.f]]))
+    expect(await status()).toEqual({ HARTSFIELD: ['review', false], NOBODY: ['review', false] })
+    await d.query(`update entity set attributes = jsonb_set(attributes, '{entity_types}', '["person","candidate"]') where name = 'Daisy Hartsfield'`)
+    await run([])
+    expect(await status()).toEqual({ HARTSFIELD: ['matched', true], NOBODY: ['review', false] })
+    await d.end()
   })
   it('re-import with changed status updates the bill without duplicating', async () => {
     const m = measures.parseMeasurePage(fx('capitol-measure.html'), '2026', 'https://x/SB1234')!
